@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LogIn, RotateCcw, ShieldCheck, Truck, type LucideIcon } from "lucide-react";
+import { RotateCcw, ShieldCheck, Truck, type LucideIcon } from "lucide-react";
 import { Hero3D } from "./hero-3d";
 import { cn } from "@/lib/cn";
 
@@ -8,26 +8,6 @@ import { cn } from "@/lib/cn";
   слева форма, справа витрина. Вместо стокового фото — 3D-сцена, вместо выдуманных
   отзывов — карточки с настоящими условиями магазина.
 */
-
-/**
- * Кнопка «Войти с Яндекс ID» — обычная ссылка: вход идёт через переходы на сайт Яндекса и обратно.
- * Логотип Яндекса не рисуем сами: если нужен фирменный вид, возьмите официальную кнопку из брендбука Яндекс ID.
- */
-export function YandexButton({ next, label, className }: { next?: string; label: string; className?: string }) {
-  const href = next ? `/api/auth/yandex?next=${encodeURIComponent(next)}` : "/api/auth/yandex";
-  return (
-    <a
-      href={href}
-      className={cn(
-        "flex h-12 w-full items-center justify-center gap-3 rounded-2xl border border-border bg-text/5 text-sm font-medium transition-colors hover:border-violet/60 hover:bg-violet/10",
-        className,
-      )}
-    >
-      <LogIn className="size-5" aria-hidden />
-      {label}
-    </a>
-  );
-}
 
 export function OrDivider({ className, children = "или" }: { className?: string; children?: ReactNode }) {
   return (

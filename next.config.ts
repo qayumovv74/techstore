@@ -9,19 +9,30 @@ const isDev = process.env.NODE_ENV !== "production";
  * nonce-вариант несовместим со статическими оболочками страниц (cacheComponents).
  * 'unsafe-eval' и ws: — только в разработке, для горячей перезагрузки.
  */
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+const policy = (yandex = false) =>
+  [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${yandex ? ` ${YANDEX_SCRIPT}` : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${isDev ? " ws: wss:" : ""}${yandex ? ` ${YANDEX_FRAME}` : ""}`,
+    ...(yandex ? [`frame-src ${YANDEX_FRAME}`] : []),
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+
+/**
+ * Официальная кнопка Яндекс ID — только на страницах входа и регистрации и на странице приёма токена:
+ * скрипт с yastatic.net, сама кнопка — окошко autofill.yandex.ru, вход — во всплывающем окне Яндекса.
+ * На остальных страницах сайта сторонних скриптов нет.
+ */
+const YANDEX_SCRIPT = "https://yastatic.net";
+const YANDEX_FRAME = "https://autofill.yandex.ru";
+const csp = policy();
 
 const securityHeaders = [
   { key: "Content-Security-Policy", value: csp },
@@ -39,7 +50,25 @@ const nextConfig: NextConfig = {
   // не сообщаем, на чём сделан сайт
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // кнопка Яндекса открывает окно входа — страница должна видеть ответ из этого окна
+      ...["/login", "/register"].map((source) => ({
+        source,
+        headers: [
+          { key: "Content-Security-Policy", value: policy(true) },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+        ],
+      })),
+      // страница приёма токена открывается в окне Яндекса и передаёт токен странице с кнопкой
+      {
+        source: "/auth/yandex/token",
+        headers: [
+          { key: "Content-Security-Policy", value: policy(true) },
+          { key: "Cross-Origin-Opener-Policy", value: "unsafe-none" },
+        ],
+      },
+    ];
   },
   // Тесты поднимают второй сервер на своей базе — ему нужна своя папка сборки
   distDir: process.env.NEXT_DIST_DIR ?? ".next",

@@ -5,7 +5,9 @@ import { useActionState, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button, Field } from "@/components/ui";
 import { PasswordField } from "@/components/password-field";
-import { OrDivider, YandexButton } from "@/components/ui/sign-in";
+import { OrDivider } from "@/components/ui/sign-in";
+import { YandexIdButton } from "@/components/yandex-id-button";
+import type { YandexButtonConfig } from "@/lib/yandex";
 import { SignupConsents, type AgeChoice } from "./signup-consents";
 import { login, register } from "./actions";
 import type { FormState } from "@/lib/validation";
@@ -18,7 +20,18 @@ const OAUTH_ERRORS: Record<string, string> = {
   error: "Яндекс не ответил. Попробуйте ещё раз чуть позже.",
 };
 
-export function AuthForm({ mode, next, oauth }: { mode: "login" | "register"; next?: string; oauth?: string }) {
+export function AuthForm({
+  mode,
+  next,
+  oauth,
+  yandex = null,
+}: {
+  mode: "login" | "register";
+  next?: string;
+  oauth?: string;
+  /** настройки официальной кнопки Яндекс ID; null — только наша ссылка */
+  yandex?: YandexButtonConfig | null;
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(mode === "login" ? login : register, {});
   const fe = state.fieldErrors ?? {};
   const isLogin = mode === "login";
@@ -101,7 +114,7 @@ export function AuthForm({ mode, next, oauth }: { mode: "login" | "register"; ne
 
       <OrDivider className="animate-element animate-delay-700">или</OrDivider>
 
-      <YandexButton next={next} label={isLogin ? "Войти с Яндекс ID" : "Продолжить с Яндекс ID"} className="animate-element animate-delay-800" />
+      <YandexIdButton config={yandex} next={next} label={isLogin ? "Войти с Яндекс ID" : "Продолжить с Яндекс ID"} className="animate-element animate-delay-800" />
 
       <p className="animate-element animate-delay-900 text-center text-sm text-muted">
         {isLogin ? (

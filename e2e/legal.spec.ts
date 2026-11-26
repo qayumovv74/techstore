@@ -129,6 +129,25 @@ test.describe("вход через Яндекс ID", () => {
     expect(q.get("state")).toBeTruthy();
   });
 
+  test("скрипты Яндекса разрешены только на страницах входа и регистрации", async ({ request }) => {
+    for (const path of ["/login", "/register"]) {
+      const res = await request.get(path);
+      const csp = res.headers()["content-security-policy"];
+      expect(csp).toContain("script-src 'self' 'unsafe-inline'");
+      expect(csp).toContain("https://yastatic.net");
+      expect(csp).toContain("frame-src https://autofill.yandex.ru");
+      // окно входа Яндекса должно вернуть ответ странице с кнопкой
+      expect(res.headers()["cross-origin-opener-policy"]).toBe("same-origin-allow-popups");
+    }
+    for (const path of ["/", "/catalog", "/checkout", "/register/confirm"]) {
+      const res = await request.get(path, { maxRedirects: 0 });
+      expect(res.headers()["content-security-policy"]).not.toContain("yandex");
+      expect(res.headers()["cross-origin-opener-policy"]).toBe("same-origin");
+    }
+    // в тестах официальная кнопка выключена (YANDEX_BUTTON=0) — страницы приёма токена нет
+    expect((await request.get("/auth/yandex/token")).status()).toBe(404);
+  });
+
   test("чужой state при возврате не пускает", async ({ page }) => {
     await page.goto("/api/auth/yandex/callback?code=fake&state=forged");
     await expect(page).toHaveURL(/\/login\?oauth=state/);

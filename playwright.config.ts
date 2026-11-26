@@ -39,6 +39,7 @@ export default defineConfig({
       // ненастоящие ключи Яндекс ID: тест проверяет, куда ведёт кнопка, до самого Яндекса не доходит
       YANDEX_CLIENT_ID: "e2e-yandex-client",
       YANDEX_CLIENT_SECRET: "e2e-yandex-secret",
+      YANDEX_BUTTON: "0", // официальную кнопку рисует скрипт Яндекса — в тестах проверяем нашу ссылку
     },
   },
   projects: [

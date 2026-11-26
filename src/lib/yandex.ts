@@ -8,7 +8,9 @@ import { createHash, randomBytes } from "node:crypto";
 
   Ключи — в .env: YANDEX_CLIENT_ID и YANDEX_CLIENT_SECRET (oauth.yandex.ru → «Создать приложение»).
   Доступы приложения: «Доступ к адресу электронной почты» (login:email) и «Доступ к логину, имени и фамилии, полу» (login:info).
-  Адрес возврата, который нужно прописать в приложении: {APP_URL}/api/auth/yandex/callback
+  Адреса возврата (Redirect URI), которые нужно прописать в приложении:
+    {APP_URL}/api/auth/yandex/callback — вход по ссылке (код + PKCE);
+    {APP_URL}/auth/yandex/token — официальная кнопка Яндекса (токен проверяется на сервере, см. fetchYandexProfile).
 
   Берём у Яндекса только id, почту и имя. Токен Яндекса нигде не сохраняется.
 */
@@ -25,10 +27,27 @@ export function yandexEnabled() {
   return Boolean(process.env.YANDEX_CLIENT_ID && process.env.YANDEX_CLIENT_SECRET);
 }
 
+const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+
 export function redirectUri() {
-  const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
-  return `${base}/api/auth/yandex/callback`;
+  return `${appUrl()}/api/auth/yandex/callback`;
 }
+
+/** Страница, куда Яндекс возвращает токен после нажатия официальной кнопки (её тоже прописать в приложении) */
+export const SUGGEST_TOKEN_PATH = "/auth/yandex/token";
+
+/**
+ * Настройки официальной кнопки Яндекс ID для браузера. null — кнопка Яндекса не показывается,
+ * остаётся наша ссылка (вход через переход на сайт Яндекса).
+ * YANDEX_BUTTON=0 выключает кнопку Яндекса (в тестах: там нет связи с Яндексом).
+ */
+export function yandexButtonConfig() {
+  if (!yandexEnabled() || process.env.YANDEX_BUTTON === "0") return null;
+  const origin = new URL(appUrl()).origin;
+  return { clientId: process.env.YANDEX_CLIENT_ID!, origin, redirectUri: `${origin}${SUGGEST_TOKEN_PATH}` };
+}
+
+export type YandexButtonConfig = NonNullable<ReturnType<typeof yandexButtonConfig>>;
 
 /** Ссылка на страницу Яндекс ID + то, что нужно запомнить до возврата */
 export function startYandexAuth() {
@@ -51,6 +70,8 @@ export type YandexProfile = { id: string; email: string; name: string | null };
 
 type YandexInfo = {
   id?: string;
+  /** приложение, которому выдан токен */
+  client_id?: string;
   default_email?: string;
   emails?: string[];
   real_name?: string;
@@ -77,9 +98,18 @@ export async function finishYandexAuth(code: string, verifier: string): Promise<
   const { access_token } = (await res.json()) as { access_token?: string };
   if (!access_token) throw new Error("Яндекс не вернул access_token");
 
-  const info = await fetch(INFO_URL, { headers: { Authorization: `OAuth ${access_token}` }, cache: "no-store" });
+  return fetchYandexProfile(access_token);
+}
+
+/**
+ * Профиль по токену Яндекса. checkClient — токен пришёл из браузера (кнопка Яндекса):
+ * проверяем, что он выдан именно нашему приложению, иначе чужой токен открыл бы вход в чужой аккаунт.
+ */
+export async function fetchYandexProfile(accessToken: string, checkClient = false): Promise<YandexProfile> {
+  const info = await fetch(INFO_URL, { headers: { Authorization: `OAuth ${accessToken}` }, cache: "no-store" });
   if (!info.ok) throw new Error(`Yandex info: ${info.status} ${await info.text()}`);
   const data = (await info.json()) as YandexInfo;
+  if (checkClient && data.client_id !== process.env.YANDEX_CLIENT_ID) throw new Error("Токен Яндекса выдан другому приложению");
 
   const email = (data.default_email ?? data.emails?.[0])?.trim().toLowerCase();
   if (!data.id || !email) throw new Error("Яндекс не передал id или почту — проверьте доступ login:email у приложения");

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { yandexButtonConfig } from "@/lib/yandex";
 import { AuthForm } from "../auth-form";
 
 export const metadata: Metadata = { title: "Вход" };
@@ -27,6 +28,7 @@ async function WithParams({ searchParams }: { searchParams: PageProps<"/login">[
         mode="login"
         next={typeof next === "string" ? next : undefined}
         oauth={typeof oauth === "string" ? oauth : undefined}
+        yandex={yandexButtonConfig()}
       />
     </>
   );
