@@ -85,6 +85,13 @@
       "when": 1794834074338,
       "tag": "0011_legal_consents_yandex",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795695647312,
+      "tag": "0012_signup_code_assistant",
+      "breakpoints": true
     }
   ]
 }

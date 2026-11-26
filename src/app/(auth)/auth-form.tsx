@@ -31,7 +31,7 @@ export function AuthForm({ mode, next, oauth }: { mode: "login" | "register"; ne
         <span className="font-light tracking-tighter">{isLogin ? "С возвращением" : "Новый аккаунт"}</span>
       </h1>
       <p className="animate-element animate-delay-200 text-muted">
-        {isLogin ? "Войдите, чтобы видеть заказы, избранное и адреса доставки." : "Займёт меньше минуты — корзина сохранится в аккаунте."}
+        {isLogin ? "Войдите, чтобы видеть заказы, избранное и адреса доставки." : "Займёт минуту: заполните форму, и мы пришлём 6-значный код на почту. Корзина сохранится в аккаунте."}
       </p>
 
       {oauthError ? (
@@ -94,7 +94,7 @@ export function AuthForm({ mode, next, oauth }: { mode: "login" | "register"; ne
             rightIconMotion="arrow"
             className="h-12 w-full rounded-2xl text-[15px]"
           >
-            {pending ? "Подождите…" : isLogin ? "Войти" : "Создать аккаунт"}
+            {pending ? "Подождите…" : isLogin ? "Войти" : "Получить код"}
           </Button>
         </div>
       </form>

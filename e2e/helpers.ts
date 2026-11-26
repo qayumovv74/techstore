@@ -49,6 +49,20 @@ export async function fillSignup(
 }
 
 /**
+ * Отправляет заполненную форму регистрации и вводит 6-значный код.
+ * В тестах SMTP не настроен, поэтому код виден на странице (как в режиме разработки).
+ * waitFor — куда должен попасть человек после кода (по умолчанию в кабинет).
+ */
+export async function finishSignup(page: Page, waitFor: string | RegExp = "**/account") {
+  await page.getByRole("button", { name: "Получить код" }).filter({ visible: true }).click();
+  await page.waitForURL("**/register/confirm");
+  const code = (await page.getByTestId("dev-code").textContent())!.trim();
+  await page.getByLabel("Код из письма").fill(code);
+  await page.getByRole("button", { name: "Подтвердить и создать аккаунт" }).click();
+  await page.waitForURL(waitFor);
+}
+
+/**
  * Подтверждение почты как у живого человека: в кабинете «Отправить письмо ещё раз»,
  * ссылка из письма (в тестах письма не уходят, ссылка видна на странице), кнопка «Подтвердить».
  */

@@ -3,20 +3,30 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, useRef, useState, useTransition } from "react";
+import { Suspense, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, LifeBuoy, MessageCircle, RotateCcw, X } from "lucide-react";
+import { ArrowUp, LifeBuoy, MessageCircle, RotateCcw, ThumbsDown, ThumbsUp, Undo2, X } from "lucide-react";
 import MessageConversation, { type ConversationMessage } from "@/components/ui/messaging-conversation";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { UserAvatar } from "@/components/ui/avatar";
-import { askAssistant } from "@/app/assistant-actions";
-import type { AssistantReply } from "@/lib/assistant";
+import { askAssistant, rateAnswer } from "@/app/assistant-actions";
+import { START_CHIPS, type AssistantReply } from "@/lib/assistant/types";
 import { cn } from "@/lib/cn";
 
-type Msg = { id: string; mine: boolean; text: string; time: string; reply?: AssistantReply };
+type Rating = "UP" | "DOWN";
+type Msg = {
+  id: string;
+  mine: boolean;
+  text: string;
+  time: string;
+  reply?: AssistantReply;
+  rated?: Rating;
+  /** сообщение самого окна (после «Не то»), на сервер не ходило */
+  local?: boolean;
+};
 
 const STORAGE_KEY = "ts-assistant";
-const CHIPS = ["Подобрать смартфон", "Ноутбук для учёбы", "Наушники до 10 000 ₽", "Где мой заказ?", "Доставка и оплата"];
+const CHIPS = START_CHIPS;
 
 // crypto.randomUUID есть только в https и на localhost — с телефона по адресу 192.168.x.x его нет
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -26,7 +36,7 @@ const welcome = (): Msg => ({
   mine: false,
   time: now(),
   text: "Здравствуйте! Я помощник TechStore. Подберу технику под задачу и бюджет, подскажу про доставку, оплату и заказы.",
-  reply: { text: "", chips: CHIPS },
+  reply: { text: "", chips: CHIPS, intent: "welcome", answered: true },
 });
 
 function load(): Msg[] {
@@ -80,21 +90,86 @@ function Widget({ userName, avatarUrl }: { userName: string | null; avatarUrl: s
   const send = (text: string) => {
     const clean = text.trim();
     if (!clean || pending) return;
+    // о чём говорили в последнем ответе: так помощник понимает «а подешевле?»
+    const ctx = [...messages].reverse().find((m) => !m.mine && m.reply)?.reply?.ctx;
     setDraft("");
     setMessages((m) => [...m, { id: uid(), mine: true, text: clean, time: now() }]);
     start(async () => {
-      const reply = await askAssistant(clean);
+      const reply = await askAssistant(clean, ctx);
       setMessages((m) => [...m, { id: uid(), mine: false, text: reply.text, time: now(), reply }]);
     });
   };
 
+  /** Вопрос, на который дан этот ответ */
+  const questionFor = (id: string) => {
+    const i = messages.findIndex((m) => m.id === id);
+    return messages.slice(0, i).reverse().find((m) => m.mine)?.text ?? "";
+  };
+
+  const rate = (msg: Msg, kind: Rating) => {
+    if (msg.rated || !msg.reply) return;
+    setMessages((list) => {
+      const next = list.map((m) => (m.id === msg.id ? { ...m, rated: kind } : m));
+      if (kind === "UP") return next;
+      // «Не то»: сразу предлагаем, как уточнить, и сохраняем контекст, чтобы уточнение сработало
+      const refine = msg.reply?.refine?.length ? msg.reply.refine : ["Спрошу по-другому"];
+      return [
+        ...next,
+        {
+          id: uid(),
+          mine: false,
+          local: true,
+          time: now(),
+          text: "Понял, это не то. Напишите, что поправить, — или выберите ниже. Можно и вернуться назад, чтобы изменить вопрос.",
+          reply: { text: "", chips: [...refine, "Написать в поддержку"], intent: "refine", answered: true, ctx: msg.reply?.ctx },
+        },
+      ];
+    });
+    void rateAnswer({ kind, question: questionFor(msg.id) || "—", answer: msg.text, intent: msg.reply.intent });
+  };
+
+  // «Назад»: убираем последний вопрос вместе с ответом и возвращаем вопрос в поле ввода
+  const lastQuestion = messages.findLastIndex((m) => m.mine);
+  const undo = () => {
+    if (lastQuestion < 0 || pending) return;
+    setDraft(messages[lastQuestion].text);
+    setMessages((list) => {
+      const rest = list.slice(0, lastQuestion);
+      return rest.length ? rest : [welcome()];
+    });
+    inputRef.current?.focus();
+  };
+
+  const onChip = (chip: string) => {
+    if (chip === "Написать в поддержку") {
+      setOpen(false);
+      router.push("/support");
+    } else if (chip === "Спрошу по-другому") inputRef.current?.focus();
+    else send(chip);
+  };
+
   const last = messages.at(-1);
-  const view: ConversationMessage[] = messages.map((m) => ({
+  const view: ConversationMessage[] = messages.map((m, i) => ({
     id: m.id,
     mine: m.mine,
     text: m.text,
     time: m.time,
-    extra: m.reply ? <ReplyExtra reply={m.reply} onChip={send} showChips={m.id === last?.id} /> : undefined,
+    extra: m.reply ? (
+      <ReplyExtra
+        reply={m.reply}
+        onChip={onChip}
+        showChips={m.id === last?.id}
+        actions={
+          m.id === "welcome" || m.local ? null : (
+            <ReplyActions
+              rated={m.rated}
+              onRate={(kind) => rate(m, kind)}
+              onUndo={lastQuestion >= 0 && i > lastQuestion && !pending ? undo : undefined}
+            />
+          )
+        }
+      />
+    ) : undefined,
   }));
 
   return (
@@ -186,7 +261,55 @@ function Widget({ userName, avatarUrl }: { userName: string | null; avatarUrl: s
   );
 }
 
-function ReplyExtra({ reply, onChip, showChips }: { reply: AssistantReply; onChip: (t: string) => void; showChips: boolean }) {
+function ReplyActions({ rated, onRate, onUndo }: { rated?: Rating; onRate: (kind: Rating) => void; onUndo?: () => void }) {
+  const btn =
+    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:cursor-default [&_svg]:size-3.5";
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Оценить ответ">
+      <button
+        type="button"
+        onClick={() => onRate("UP")}
+        disabled={Boolean(rated)}
+        aria-pressed={rated === "UP"}
+        className={cn(btn, rated === "UP" ? "border-violet bg-violet/25 text-lilac" : "border-white/15 text-muted hover:border-violet/60 hover:text-text")}
+      >
+        <ThumbsUp aria-hidden /> Полезно
+      </button>
+      <button
+        type="button"
+        onClick={() => onRate("DOWN")}
+        disabled={Boolean(rated)}
+        aria-pressed={rated === "DOWN"}
+        className={cn(btn, rated === "DOWN" ? "border-danger/60 bg-danger/15 text-text" : "border-white/15 text-muted hover:border-violet/60 hover:text-text")}
+      >
+        <ThumbsDown aria-hidden /> Не то
+      </button>
+      {onUndo ? (
+        <button
+          type="button"
+          onClick={onUndo}
+          title="Убрать последний вопрос и ответ, чтобы спросить иначе"
+          className={cn(btn, "border-white/15 text-muted hover:border-violet/60 hover:text-text")}
+        >
+          <Undo2 aria-hidden /> Назад
+        </button>
+      ) : null}
+      {rated === "UP" ? <span className="text-[11px] text-lilac">Спасибо!</span> : null}
+    </div>
+  );
+}
+
+function ReplyExtra({
+  reply,
+  onChip,
+  showChips,
+  actions,
+}: {
+  reply: AssistantReply;
+  onChip: (t: string) => void;
+  showChips: boolean;
+  actions?: ReactNode;
+}) {
   return (
     <div className="mt-2 flex flex-col gap-2">
       {reply.products?.length ? (
@@ -198,13 +321,44 @@ function ReplyExtra({ reply, onChip, showChips }: { reply: AssistantReply; onChi
                   {p.image ? <Image src={p.image} alt="" fill sizes="44px" className="object-cover" /> : null}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold">{p.brand} {p.name}</span>
+                  <span className="block truncate text-xs font-semibold">{p.name.toLowerCase().startsWith(p.brand.toLowerCase()) ? p.name : `${p.brand} ${p.name}`}</span>
                   <span className="text-xs text-lilac">{p.price}{p.inStock ? "" : " · нет в наличии"}</span>
+                  {p.note ? <span className="block truncate text-[11px] text-muted">{p.note}</span> : null}
                 </span>
               </Link>
             </li>
           ))}
         </ul>
+      ) : null}
+      {reply.compare ? (
+        <div className="overflow-x-auto rounded-xl border border-white/10">
+          <table className="w-full text-left text-[11px]">
+            <caption className="sr-only">Сравнение: {reply.compare.head.join(" и ")}</caption>
+            <thead className="bg-white/5">
+              <tr>
+                <th scope="col" className="px-2 py-1.5 font-medium text-muted">
+                  <span className="sr-only">Характеристика</span>
+                </th>
+                {reply.compare.head.map((h) => (
+                  <th key={h} scope="col" className="px-2 py-1.5 font-semibold">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {reply.compare.rows.map(([label, a, b]) => (
+                <tr key={label} className="border-t border-white/10">
+                  <th scope="row" className="px-2 py-1 font-medium text-muted">
+                    {label}
+                  </th>
+                  <td className="px-2 py-1">{a}</td>
+                  <td className="px-2 py-1">{b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
       {reply.links?.length ? (
         <div className="flex flex-wrap gap-1.5">
@@ -224,6 +378,7 @@ function ReplyExtra({ reply, onChip, showChips }: { reply: AssistantReply; onChi
           ))}
         </div>
       ) : null}
+      {actions}
     </div>
   );
 }

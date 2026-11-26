@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillSignup } from "./helpers";
+import { fillSignup, finishSignup } from "./helpers";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -11,8 +11,7 @@ async function register(page: Page, name: string) {
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
   await fillSignup(page, { name: name, email: email, password: "testpass123" });
-  await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
-  await page.waitForURL("**/account");
+  await finishSignup(page);
   return email;
 }
 

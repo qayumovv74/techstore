@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillSignup } from "./helpers";
+import { fillSignup, finishSignup } from "./helpers";
 
 /** Каждый тест — свой новый пользователь, чтобы тесты не мешали друг другу */
 async function signUp(page: Page) {
@@ -7,8 +7,7 @@ async function signUp(page: Page) {
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
   await fillSignup(page, { name: "Тестовый Покупатель", email: email, password: "secret123" });
-  await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
-  await page.waitForURL("**/account");
+  await finishSignup(page);
   return email;
 }
 
@@ -60,6 +59,8 @@ test("избранное: сердечко сохраняет товар в ка
   await page.waitForLoadState("networkidle");
   await page.locator("main").last().getByRole("button", { name: "В избранное" }).first().click();
   await expect(page.locator("main").last().getByRole("button", { name: "Убрать из избранного" }).first()).toBeVisible();
+  // сердечко меняется сразу, а запрос на сервер уходит следом — дождёмся его, прежде чем уходить со страницы
+  await page.waitForLoadState("networkidle");
   await page.goto("/account/favorites");
   await expect(page.locator("article")).toHaveCount(1);
   await expect(page.locator("article")).toContainText("AirPods 4");

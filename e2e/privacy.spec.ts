@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { CONSENT_VERSION } from "../src/content/legal";
 import { unsubscribeUrl } from "../src/lib/unsubscribe";
-import { confirmEmail, fillSignup, sessionSecret, sql } from "./helpers";
+import { fillSignup, finishSignup, sessionSecret, sql } from "./helpers";
 
 const PASSWORD = "secret123";
 
@@ -18,8 +18,7 @@ async function signUp(page: Page, opts: { age?: string; marketing?: boolean } = 
   await page.waitForLoadState("networkidle");
   await fillSignup(page, { name: "Приватный Покупатель", email, password: PASSWORD, ...opts });
   if (opts.age === "14–17 лет") await page.getByRole("checkbox", { name: /родитель или другой законный представитель знает/i }).check();
-  await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
-  await page.waitForURL("**/account");
+  await finishSignup(page);
   const [user] = await sql<{ id: string }>("select id from users where email = $1", [email]);
   return { email, id: user.id };
 }
@@ -122,7 +121,6 @@ test.describe("данные покупателя", () => {
 
   test("старый аккаунт без согласия и подросток: галочки при оформлении заказа", async ({ page }) => {
     const { id } = await signUp(page, { age: "14–17 лет" });
-    await confirmEmail(page);
     // как будто аккаунт создан до галочек
     await sql("update users set consent_version = null where id = $1", [id]);
 

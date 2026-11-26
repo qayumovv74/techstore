@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import bcrypt from "bcryptjs";
-import { confirmEmail, fillSignup, sql } from "./helpers";
+import { confirmEmail, fillSignup, finishSignup, sql } from "./helpers";
 
 const PASSWORD = "testpass123";
 
@@ -9,8 +9,7 @@ async function register(page: Page) {
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
   await fillSignup(page, { name: "Проверка Безопасности", email, password: PASSWORD });
-  await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
-  await page.waitForURL("**/account");
+  await finishSignup(page);
   return email;
 }
 
@@ -86,7 +85,9 @@ test.describe("безопасность", () => {
   });
 
   test("без подтверждённой почты заказ не оформить", async ({ page }) => {
-    await register(page);
+    const email = await register(page);
+    // новые аккаунты подтверждают почту кодом при регистрации; так выглядит старый аккаунт без подтверждения
+    await sql("update users set email_verified_at = null where email = $1", [email]);
     await page.goto("/product/apple-airpods-4");
     await page.waitForLoadState("networkidle");
     await page.locator("main").last().getByRole("button", { name: "Купить" }).first().click();
@@ -121,7 +122,6 @@ test.describe("безопасность", () => {
   test("чужой заказ не открыть: каждый видит только свои данные", async ({ page, browser }) => {
     // покупатель А оформляет заказ
     await register(page);
-    await confirmEmail(page);
     await page.goto("/product/apple-airpods-4");
     await page.waitForLoadState("networkidle");
     await page.locator("main").last().getByRole("button", { name: "Купить" }).first().click();

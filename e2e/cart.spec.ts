@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillSignup } from "./helpers";
+import { fillSignup, finishSignup } from "./helpers";
 
 test("гость кладёт товар в корзину, меняет количество и удаляет", async ({ page }) => {
   await page.goto("/product/apple-airpods-4");
@@ -25,8 +25,7 @@ test("гостевая корзина переезжает в аккаунт п�
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
   await fillSignup(page, { name: "Корзина Тест", email: email, password: "secret123" });
-  await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
-  await page.waitForURL("**/account");
+  await finishSignup(page);
 
   await page.goto("/cart");
   await expect(page.getByRole("link", { name: "Flip 7" })).toBeVisible();

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { COOKIES, CONSENT_VERSION, LEGAL_LINKS } from "../src/content/legal";
 import { signPendingSignup } from "../src/lib/signup-token";
-import { envFileValue, fillSignup, sessionSecret, sql } from "./helpers";
+import { envFileValue, fillSignup, finishSignup, sessionSecret, sql } from "./helpers";
 
 const uniqueEmail = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@test.ru`;
 
@@ -56,7 +56,8 @@ test.describe("cookie", () => {
     for (let i = 0; i < 8 && !(await accept.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(accept).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(banner).toHaveCount(0);
+    // ответ сервера и перерисовка страницы — под нагрузкой dev-сервера это может занять несколько секунд
+    await expect(banner).toHaveCount(0, { timeout: 15_000 });
 
     await page.reload();
     await expect(page.getByRole("region", { name: "Уведомление о cookie" })).toHaveCount(0);
@@ -68,7 +69,7 @@ test.describe("cookie", () => {
     // в настройках выбор можно сбросить — баннер вернётся
     await page.goto("/legal/cookies#settings");
     await page.locator("#settings").getByRole("button", { name: "Сбросить выбор" }).click();
-    await expect(page.getByRole("region", { name: "Уведомление о cookie" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Уведомление о cookie" })).toBeVisible({ timeout: 15_000 });
   });
 
   test("сайт ставит только cookie из списка в политике", async ({ page, context, isMobile }) => {
@@ -99,8 +100,7 @@ test.describe("cookie", () => {
     await page.goto("/register");
     await page.waitForLoadState("networkidle");
     await fillSignup(page, { name: "Куки Тест", email: uniqueEmail("cookies"), password: "secret123" });
-    await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
-    await page.waitForURL("**/account");
+    await finishSignup(page);
 
     // в разработке cookie сессии без префикса __Host- (он работает только по https)
     const allowed = COOKIES.map((c) => c.name.replace(/^__Host-/, ""));
@@ -184,26 +184,25 @@ test.describe("регистрация: возраст и согласия", () =
     await page.getByLabel("Имя").filter({ visible: true }).fill("Подросток");
     await page.getByLabel("Email").filter({ visible: true }).fill(email);
     await page.getByLabel("Пароль").filter({ visible: true }).fill("secret123");
-    await page.getByRole("button", { name: "Создать аккаунт" }).click();
+    await page.getByRole("button", { name: "Получить код" }).click();
     await expect(page.getByText("Выберите возраст")).toBeVisible();
     await expect(page.getByText(/Без согласия на обработку персональных данных/)).toBeVisible();
 
     await page.getByLabel("Младше 14 лет").check();
     await expect(page.getByRole("alert").filter({ hasText: "Зарегистрироваться можно с 14 лет" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Создать аккаунт" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Получить код" })).toBeDisabled();
 
     // после ошибки пароль не возвращается в форму (так безопаснее) — вводим заново
     await page.getByLabel("14–17 лет").check();
     await page.getByRole("checkbox", { name: /согласие на обработку персональных данных/ }).check();
     await page.getByLabel("Пароль").filter({ visible: true }).fill("secret123");
-    await page.getByRole("button", { name: "Создать аккаунт" }).click();
+    await page.getByRole("button", { name: "Получить код" }).click();
     await expect(page.getByText("Нужно подтвердить, что родитель или законный представитель согласен")).toBeVisible();
     expect(await sql("select 1 from users where email = $1", [email])).toHaveLength(0);
 
     await page.getByRole("checkbox", { name: /родитель или другой законный представитель знает/i }).check();
     await page.getByLabel("Пароль").filter({ visible: true }).fill("secret123");
-    await page.getByRole("button", { name: "Создать аккаунт" }).click();
-    await page.waitForURL("**/account");
+    await finishSignup(page);
 
     const [user] = await sql<{ id: string; age_group: string; consent_version: string }>(
       "select id, age_group, consent_version from users where email = $1",

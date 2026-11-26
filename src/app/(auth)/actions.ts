@@ -10,7 +10,7 @@ import { recordAuthEvent } from "@/lib/audit";
 import { hashPassword, needsRehash, unusablePasswordHash, verifyPassword } from "@/lib/password";
 import { isLoginLocked, LOCK_MINUTES } from "@/lib/login-guard";
 import { limitByIp, tooManyMessage } from "@/lib/rate-limit";
-import { sendVerificationEmail } from "@/lib/email-verification";
+import { checkPendingCode, deletePendingSignup, devCodeFor, PENDING_COOKIE, PENDING_COOKIE_PATH, resendPendingCode, startPendingSignup } from "@/lib/signup-code";
 import { loginSchema, readSignupConsents, registerSchema, signupConsentsSchema, type FormState } from "@/lib/validation";
 import { safeNext } from "@/lib/safe-next";
 import { recordConsents, type ConsentEntry } from "@/lib/consents";
@@ -91,42 +91,87 @@ export async function register(_prev: FormState, formData: FormData): Promise<Fo
   }
   // младше 14 сюда не доходит: схема не пропускает CHILD
   const ageGroup = agreed.data.ageGroup as "ADULT" | "TEEN";
-  const marketing = agreed.data.marketing === "on";
 
   const byIp = await limitByIp("register");
   if (!byIp.ok) return { error: tooManyMessage(byIp.retryAfter), values };
 
-  const passwordHash = await hashPassword(parsed.data.password);
+  const taken = await db.query.users.findFirst({ where: eq(schema.users.email, parsed.data.email), columns: { id: true } });
+  if (taken) return { fieldErrors: { email: ["Этот email уже зарегистрирован"] }, values };
+
+  // Аккаунта ещё нет: сохраняем заявку и шлём 6-значный код. Аккаунт появится после ввода кода
+  const pending = await startPendingSignup({
+    email: parsed.data.email,
+    name: parsed.data.name,
+    passwordHash: await hashPassword(parsed.data.password),
+    ageGroup,
+    marketingOptIn: agreed.data.marketing === "on",
+    next: safeNext(formData.get("next"), "") || null,
+  });
+  if (pending.waitSeconds) {
+    return { error: `Код на эту почту только что отправили. Новый можно запросить через ${pending.waitSeconds} с.`, values };
+  }
+  if (pending.mailFailed) return { error: "Не получилось отправить письмо с кодом. Попробуйте ещё раз через минуту.", values };
+
+  (await cookies()).set(PENDING_COOKIE, pending.id!, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: PENDING_COOKIE_PATH,
+    maxAge: 24 * 3600, // сама заявка живёт 15 минут, cookie — чтобы показать «код истёк», а не пустую страницу
+  });
+  redirect("/register/confirm");
+}
+
+/** at — время ответа сервера: по нему форма понимает, что новее — ошибка ввода или «отправили новый код» */
+export type CodeState = FormState & { gone?: boolean; sent?: boolean; message?: string; at?: number; devCode?: string; waitSeconds?: number };
+
+/** Ввод кода из письма: код верный — создаём подтверждённый аккаунт, записываем согласия и входим */
+export async function confirmSignupCode(_prev: CodeState, formData: FormData): Promise<CodeState> {
+  const byIp = await limitByIp("signupCode");
+  if (!byIp.ok) return { error: tooManyMessage(byIp.retryAfter), at: Date.now() };
+
+  const jar = await cookies();
+  const id = jar.get(PENDING_COOKIE)?.value ?? "";
+  const checked = await checkPendingCode(id, String(formData.get("code") ?? ""));
+  if (!checked.ok) return { error: checked.error, gone: checked.gone, at: Date.now() };
+  const p = checked.pending;
+
   const user = await db.transaction(async (tx) => {
-    // Роль всегда CUSTOMER: повысить может только админ
+    // пока человек вводил код, аккаунт с этой почтой мог появиться (например, через Яндекс ID)
     const [created] = await tx
       .insert(schema.users)
       .values({
-        name: parsed.data.name,
-        email: parsed.data.email,
-        passwordHash,
-        ageGroup,
-        marketingOptIn: marketing,
+        name: p.name,
+        email: p.email,
+        passwordHash: p.passwordHash,
+        emailVerifiedAt: new Date(), // код из письма и есть подтверждение почты
+        ageGroup: p.ageGroup,
+        marketingOptIn: p.marketingOptIn,
         consentVersion: CONSENT_VERSION,
       })
       .onConflictDoNothing({ target: schema.users.email })
       .returning({ id: schema.users.id, role: schema.users.role, sv: schema.users.sessionVersion });
-    if (created) await recordConsents(created.id, "register", signupEntries(ageGroup, marketing), tx);
+    if (created) await recordConsents(created.id, "register", signupEntries(p.ageGroup, p.marketingOptIn), tx);
     return created;
   });
-
-  if (!user) {
-    return { fieldErrors: { email: ["Этот email уже зарегистрирован"] }, values };
-  }
+  await deletePendingSignup(p.id);
+  jar.delete({ name: PENDING_COOKIE, path: PENDING_COOKIE_PATH });
+  if (!user) return { error: "Аккаунт с этой почтой уже есть — войдите.", gone: true, at: Date.now() };
 
   await createSession({ userId: user.id, role: user.role, sv: user.sv });
   await mergeGuestCart(user.id);
-  await recordAuthEvent("REGISTER", parsed.data.email, user.id);
-  // письмо не должно ломать регистрацию: если SMTP недоступен, ссылку можно запросить из кабинета
-  await sendVerificationEmail({ id: user.id, name: parsed.data.name, email: parsed.data.email }).catch((e) =>
-    console.error("[verify-email]", e),
-  );
-  redirect(safeNext(formData.get("next"), "/account"));
+  await recordAuthEvent("REGISTER", p.email, user.id);
+  redirect(safeNext(p.next, "/account"));
+}
+
+/** «Отправить код ещё раз» — не чаще раза в минуту и не больше 5 писем на заявку */
+export async function resendSignupCode(): Promise<CodeState> {
+  const byIp = await limitByIp("verifyEmail");
+  if (!byIp.ok) return { error: tooManyMessage(byIp.retryAfter), at: Date.now() };
+  const id = (await cookies()).get(PENDING_COOKIE)?.value ?? "";
+  const r = await resendPendingCode(id);
+  if (!r.ok) return { error: r.error, gone: r.gone, waitSeconds: r.waitSeconds, at: Date.now() };
+  return { sent: true, message: "Отправили новый код. Прежний больше не действует.", at: Date.now(), devCode: devCodeFor(id) };
 }
 
 /**

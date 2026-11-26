@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { fillSignup } from "./helpers";
+import { fillSignup, finishSignup } from "./helpers";
 
 test("восстановление пароля: ссылка, новый пароль, вход", async ({ page }) => {
   const email = `reset-${Date.now()}@test.ru`;
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
   await fillSignup(page, { name: "Забывчивый", email: email, password: "oldpass123" });
-  await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
-  await page.waitForURL("**/account");
+  await finishSignup(page);
   await page.context().clearCookies();
 
   await page.goto("/login");

@@ -1,14 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { confirmEmail, fillSignup } from "./helpers";
+import { fillSignup, finishSignup } from "./helpers";
 
 async function signUpWithCart(page: Page, product = "apple-airpods-4") {
   const email = `order-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@test.ru`;
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
   await fillSignup(page, { name: "Покупатель Тестов", email: email, password: "secret123" });
-  await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
-  await page.waitForURL("**/account");
-  await confirmEmail(page); // без подтверждённой почты заказ не оформить
+  await finishSignup(page);
 
   await page.goto(`/product/${product}`);
   await page.waitForLoadState("networkidle");

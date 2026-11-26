@@ -30,6 +30,17 @@ export function resetPasswordMail(name: string, link: string, minutes: number) {
   return { subject, html, text };
 }
 
+/** Код подтверждения при регистрации. Код — в теме письма, чтобы его было видно прямо в уведомлении */
+export function signupCodeMail(name: string, code: string, minutes: number) {
+  const subject = `${code} — код подтверждения TechStore`;
+  const html = layout("Код подтверждения", `<p>${esc(name)}, чтобы закончить регистрацию, введите этот код на сайте:</p>
+<p style="margin:20px 0;font-size:34px;font-weight:bold;letter-spacing:8px;font-family:Consolas,monospace">${esc(code)}</p>
+<p>Код действует ${minutes} минут. Никому его не сообщайте — сотрудники магазина его не спрашивают.</p>
+<p style="color:#4b3f6b;font-size:13px">Если вы не регистрировались в TechStore — просто удалите письмо: без кода аккаунт не появится.</p>`);
+  const text = `${name}, код подтверждения TechStore: ${code}. Действует ${minutes} минут. Если вы не регистрировались — удалите письмо.`;
+  return { subject, html, text };
+}
+
 export function verifyEmailMail(name: string, link: string, hours: number) {
   const subject = "Подтвердите почту";
   const html = layout(subject, `<p>${esc(name)}, спасибо за регистрацию в TechStore!</p>

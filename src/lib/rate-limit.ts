@@ -17,9 +17,11 @@ const LIMITS = {
   register: { limit: 5, windowMs: 60 * 60_000 },
   forgot: { limit: 5, windowMs: 15 * 60_000 },
   verifyEmail: { limit: 10, windowMs: 15 * 60_000 },
+  signupCode: { limit: 20, windowMs: 15 * 60_000 },
   support: { limit: 5, windowMs: 60 * 60_000 },
   review: { limit: 10, windowMs: 60 * 60_000 },
   assistant: { limit: 30, windowMs: 60_000 },
+  assistantFeedback: { limit: 30, windowMs: 60_000 },
   checkout: { limit: 10, windowMs: 15 * 60_000 },
 } as const;
 

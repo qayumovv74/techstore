@@ -411,6 +411,74 @@ export const consents = pgTable(
   (t) => [index("consents_user_idx").on(t.userId, t.createdAt)],
 );
 
+// ─── Регистрация по почте: заявка до ввода кода ──────────────────
+/**
+ * Аккаунт появляется только после 6-значного кода из письма. До этого данные формы лежат здесь:
+ * 15 минут на ввод кода, 5 попыток. Код хранится только в виде HMAC — по дампу базы его не узнать.
+ * Просроченные заявки удаляет scripts/retention.mjs (и сама регистрация при следующей заявке).
+ */
+export const pendingSignups = pgTable(
+  "pending_signups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull().unique(),
+    name: text("name").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    ageGroup: ageGroupEnum("age_group").notNull(),
+    marketingOptIn: boolean("marketing_opt_in").notNull().default(false),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    /** сколько раз отправляли код — не больше 5 на заявку */
+    sends: integer("sends").notNull().default(1),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** куда вернуть после регистрации (?next=), только внутренний путь */
+    next: text("next"),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index("pending_signups_expires_idx").on(t.expiresAt)],
+);
+
+// ─── Помощник: оценки и обучение ─────────────────────────────────
+export const assistantFeedbackKindEnum = pgEnum("assistant_feedback_kind", [
+  "UP", // 👍
+  "DOWN", // 👎 «Не то»
+  "UNANSWERED", // помощник не понял вопрос или ничего не нашёл
+]);
+
+/**
+ * Анонимные оценки ответов и вопросы без ответа — по ним в админке видно, чему доучить помощника.
+ * Без пользователя, IP и браузера; телефоны и почты в тексте заменяются на [скрыто]. Хранится 6 месяцев.
+ */
+export const assistantFeedback = pgTable(
+  "assistant_feedback",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: assistantFeedbackKindEnum("kind").notNull(),
+    question: text("question").notNull(),
+    answer: text("answer"),
+    /** какое правило ответило: catalog, delivery, fallback… */
+    intent: text("intent"),
+    /** разобрано в админке — больше не показываем в списке «Чему научить» */
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index("assistant_feedback_open_idx").on(t.resolvedAt, t.createdAt)],
+);
+
+/** Ответы, которым помощника научили в админке: если вопрос похож на одну из фраз — отвечаем этим текстом */
+export const assistantFaq = pgTable("assistant_faq", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** фразы-примеры, по одной на строку */
+  phrases: text("phrases").notNull(),
+  answer: text("answer").notNull(),
+  linkLabel: text("link_label"),
+  /** только внутренний путь сайта, например /legal/returns */
+  linkHref: text("link_href"),
+  active: boolean("active").notNull().default(true),
+  ...timestamps,
+});
+
 // ─── Связи (для удобных запросов db.query.*) ─────────────────────
 export const usersRelations = relations(users, ({ many }) => ({
   addresses: many(addresses),
