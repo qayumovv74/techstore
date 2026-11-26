@@ -4,7 +4,7 @@ import { getFeaturedReviews } from "@/lib/reviews";
 import { TestimonialCarousel } from "./ui/profile-card-testimonial-carousel";
 import { Reveal } from "./reveal";
 
-/** Блок отзывов на главной: только настоящие отзывы покупателей из базы */
+/** Блок отзывов на главной: последние настоящие отзывы покупателей из базы, с любой оценкой */
 export async function HomeReviews() {
   const reviews = await getFeaturedReviews(8);
 

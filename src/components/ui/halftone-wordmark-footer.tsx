@@ -40,6 +40,8 @@ export interface HalftoneWordmarkFooterProps {
   /** абзац под названием */
   description?: string;
   columns?: FooterColumn[];
+  /** строка внизу футера, слева (продавец, демо-режим) */
+  note?: React.ReactNode;
   backToTop?: boolean;
   preset?: HalftonePreset;
   palette?: Partial<HalftonePalette>;
@@ -125,12 +127,12 @@ const HWF_CSS = `
   font-family: var(--hwf-mono); font-size: 10.5px; letter-spacing: .18em; text-transform: uppercase; line-height: 1.75;
 }
 .hwf-brand strong { display: block; font-weight: 600; }
-.hwf-brand span { opacity: .55; }
-.hwf-brand p { margin: 10px 0 0; max-width: 34ch; text-transform: none; letter-spacing: .02em; font-size: 12px; line-height: 1.6; opacity: .7; }
-.hwf-col h3 { margin: 0; font: inherit; opacity: .45; font-weight: 500; }
+.hwf-brand span { opacity: .8; }
+.hwf-brand p { margin: 10px 0 0; max-width: 34ch; text-transform: none; letter-spacing: .02em; font-size: 12px; line-height: 1.6; opacity: .85; }
+.hwf-col h3 { margin: 0; font: inherit; opacity: .75; font-weight: 500; }
 .hwf-col ul { list-style: none; margin: 0; padding: 0; }
 .hwf-col a, .hwf-up {
-  color: inherit; text-decoration: none; opacity: .82; background: none; border: 0; padding: 0;
+  color: inherit; text-decoration: none; opacity: .9; background: none; border: 0; padding: 0;
   font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
   background-image: linear-gradient(currentColor, currentColor); background-size: 0% 1px;
   background-repeat: no-repeat; background-position: 0 100%; transition: opacity .25s ease, background-size .35s cubic-bezier(.2,.7,.1,1);
@@ -143,7 +145,9 @@ const HWF_CSS = `
   border-top: 0.5px solid color-mix(in srgb, var(--hwf-ink) 22%, transparent);
   font-family: var(--hwf-mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase;
 }
-.hwf-rule small { font: inherit; opacity: .55; }
+.hwf-rule small { font: inherit; opacity: .8; text-transform: none; letter-spacing: .02em; }
+.hwf-rule small a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.hwf-rule small a:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
 .hwf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 720px) {
   .hwf-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 18px; }
@@ -161,6 +165,7 @@ export default function HalftoneWordmarkFooter({
   meta = "©2026 · Москва",
   description,
   columns = [],
+  note,
   backToTop = true,
   preset = "silk",
   palette,
@@ -461,7 +466,7 @@ export default function HalftoneWordmarkFooter({
         ))}
       </div>
       <div className="hwf-rule">
-        <small>Учебный проект для портфолио, не настоящий магазин</small>
+        {note ? <small>{note}</small> : <span />}
         {backToTop ? (
           <button type="button" className="hwf-up" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
             Наверх ↑

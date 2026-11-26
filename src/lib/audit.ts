@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { UAParser } from "ua-parser-js";
+import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 type AuthEvent = (typeof schema.authEventEnum.enumValues)[number];
@@ -35,6 +36,10 @@ export async function recordAuthEvent(type: AuthEvent, email: string, userId: st
       userAgent: ua,
       device: describeDevice(ua),
     });
+    // для срока согласия «не дольше 5 лет с последнего входа»: журнал входов живёт только 6 месяцев
+    if (userId && (type === "LOGIN" || type === "REGISTER")) {
+      await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, userId));
+    }
   } catch (e) {
     console.error("[audit]", e); // журнал не должен мешать входу
   }

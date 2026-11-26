@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "images:import": "tsx --env-file=.env scripts/import-images.ts",
     "staff": "node --env-file=.env scripts/staff.mjs",
+    "data:retention": "node --env-file=.env scripts/retention.mjs",
     "test:e2e": "playwright test",
     "db:stop": "tsx scripts/local-db.ts stop",
     "check": "npm run lint && npm run typecheck"

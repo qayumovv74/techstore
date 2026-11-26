@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button, Field } from "@/components/ui";
 import { PhoneInput } from "@/components/phone-input";
 import type { ActionState } from "@/lib/validation";
-import { addAddress, changePassword, logoutOtherDevices, updateProfile } from "./actions";
+import { addAddress, changePassword, deleteMyAccount, logoutOtherDevices, setMarketing, updateProfile } from "./actions";
 
 function Status({ state }: { state: ActionState }) {
   if (state.error) return <p role="alert" className="rounded-xl bg-danger/10 px-3.5 py-2.5 text-sm text-danger">{state.error}</p>;
@@ -76,5 +76,53 @@ export function AddressForm() {
         <Status state={state} />
       </div>
     </form>
+  );
+}
+
+/** «Новости и скидки на почту» — по умолчанию выключено, включает только сам человек */
+export function MarketingForm({ subscribed }: { subscribed: boolean }) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(setMarketing, {});
+  return (
+    <form action={action} className="flex flex-col gap-4" key={state.nonce ?? "marketing"}>
+      <label className="flex cursor-pointer items-start gap-3 text-sm">
+        <input type="checkbox" name="marketing" defaultChecked={subscribed} className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]" />
+        <span>
+          Новости и скидки на почту, не чаще раза в неделю. Письма о заказах приходят в любом случае.
+        </span>
+      </label>
+      <div className="flex flex-wrap items-center gap-4">
+        <Button variant="outline" disabled={pending}>{pending ? "Применяю…" : "Применить"}</Button>
+        <Status state={state} />
+      </div>
+    </form>
+  );
+}
+
+/** Удаление аккаунта в два шага: кнопка → объяснение, что удалится, и подтверждение */
+export function DeleteAccountForm() {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState<ActionState, FormData>(deleteMyAccount, {});
+  if (!open) {
+    return (
+      <Button type="button" variant="outline" className="text-danger hover:text-danger" onClick={() => setOpen(true)}>
+        Удалить аккаунт
+      </Button>
+    );
+  }
+  return (
+    <section aria-label="Подтверждение удаления аккаунта" className="rounded-2xl border border-danger/50 bg-danger/5 p-5 text-sm">
+      <p className="font-semibold">Удалить аккаунт навсегда?</p>
+      <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-text/90">
+        <li>Сразу удалим имя, почту, пароль, телефон, фото, адреса, избранное, корзину и подписку; выйдем на всех устройствах.</li>
+        <li>Неоплаченные заказы отменим. Оплаченные заказы храним обезличенно 3 года — для возвратов и гарантии.</li>
+        <li>Отзывы останутся с подписью «Покупатель». Восстановить аккаунт будет нельзя.</li>
+      </ul>
+      {state.error ? <p role="alert" className="mt-3 rounded-xl bg-danger/10 px-3.5 py-2.5 text-danger">{state.error}</p> : null}
+      <form action={action} className="mt-4 flex flex-wrap gap-3">
+        <input type="hidden" name="confirm" value="yes" />
+        <Button variant="outline" loading={pending} className="text-danger hover:text-danger">Да, удалить аккаунт</Button>
+        <Button type="button" variant="outline" onClick={() => setOpen(false)}>Не удалять</Button>
+      </form>
+    </section>
   );
 }

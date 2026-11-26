@@ -1,18 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import bcrypt from "bcryptjs";
-import { Client } from "pg";
-import { confirmEmail } from "./helpers";
+import { confirmEmail, fillSignup, sql } from "./helpers";
 
-const TEST_DB = "postgres://techstore:techstore@localhost:5432/techstore_test";
 const PASSWORD = "testpass123";
 
 async function register(page: Page) {
   const email = `sec-${Date.now()}-${Math.round(Math.random() * 1e5)}@test.ru`;
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Имя").filter({ visible: true }).fill("Проверка Безопасности");
-  await page.getByLabel("Email").filter({ visible: true }).fill(email);
-  await page.getByLabel("Пароль").filter({ visible: true }).fill(PASSWORD);
+  await fillSignup(page, { name: "Проверка Безопасности", email, password: PASSWORD });
   await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
   await page.waitForURL("**/account");
   return email;
@@ -24,16 +20,6 @@ async function login(page: Page, email: string, password: string) {
   await page.getByLabel("Email").filter({ visible: true }).fill(email);
   await page.getByLabel("Пароль").filter({ visible: true }).fill(password);
   await page.getByRole("button", { name: "Войти" }).filter({ visible: true }).last().click();
-}
-
-async function sql<T = Record<string, unknown>>(query: string, params: unknown[] = []) {
-  const c = new Client(TEST_DB);
-  await c.connect();
-  try {
-    return (await c.query(query, params)).rows as T[];
-  } finally {
-    await c.end();
-  }
 }
 
 test.describe("безопасность", () => {

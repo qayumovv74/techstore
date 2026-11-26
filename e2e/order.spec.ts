@@ -1,13 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { confirmEmail } from "./helpers";
+import { confirmEmail, fillSignup } from "./helpers";
 
 async function signUpWithCart(page: Page, product = "apple-airpods-4") {
   const email = `order-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@test.ru`;
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Имя").filter({ visible: true }).fill("Покупатель Тестов");
-  await page.getByLabel("Email").filter({ visible: true }).fill(email);
-  await page.getByLabel("Пароль").filter({ visible: true }).fill("secret123");
+  await fillSignup(page, { name: "Покупатель Тестов", email: email, password: "secret123" });
   await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
   await page.waitForURL("**/account");
   await confirmEmail(page); // без подтверждённой почты заказ не оформить
@@ -121,15 +119,23 @@ test("отмена: сначала скидка 30%, второй раз — б�
   await page.waitForURL(/\/account\/orders\/[0-9a-f-]{36}/);
   await page.getByRole("button", { name: "Отменить заказ" }).click();
   const offer = page.getByRole("region", { name: "Предложение вместо отмены" });
-  await expect(offer.getByText("Дарим скидку 30%")).toBeVisible();
+  await expect(offer.getByText("Можем сделать скидку 30%")).toBeVisible();
   await expect(offer).toContainText(/10\s493/); // 14 990 ₽ − 30% = 10 493 ₽
+  // отказаться от скидки так же легко, как согласиться: кнопки одного вида и размера
+  const keep = offer.getByRole("button", { name: "Оставить заказ со скидкой" });
+  const cancel = offer.getByRole("button", { name: "Нет, отменить заказ" });
+  await expect(cancel).toBeVisible();
+  expect(await cancel.getAttribute("class")).toBe(await keep.getAttribute("class"));
+  const [a, b] = [await keep.boundingBox(), await cancel.boundingBox()];
+  expect(Math.round(b!.height)).toBe(Math.round(a!.height));
+  expect(Math.round(b!.width)).toBe(Math.round(a!.width));
   await offer.getByRole("button", { name: "Оставить заказ со скидкой" }).click();
   await expect(page.getByText(/Скидка\s4\s497/)).toBeVisible();
   await expect(page.getByRole("link", { name: /Оплатить 10\s493/ })).toBeVisible();
 
   // второй раз скидку не предлагаем — только подтверждение отмены
   await page.getByRole("button", { name: "Отменить заказ" }).click();
-  await expect(page.getByText("Дарим скидку")).toHaveCount(0);
+  await expect(page.getByText("Можем сделать скидку")).toHaveCount(0);
   await page.getByRole("region", { name: "Подтверждение отмены" }).getByRole("button", { name: "Да, отменить" }).click();
   await expect(page.locator("main").getByText("Отменён").first()).toBeVisible();
 });
@@ -140,5 +146,5 @@ test("со страницы оплаты «Отменить заказ» сра�
   await checkout(page);
   await page.getByRole("link", { name: "Передумали? Отменить заказ" }).click();
   await page.waitForURL(/\/account\/orders\/[0-9a-f-]{36}\?cancel=1/);
-  await expect(page.getByRole("region", { name: "Предложение вместо отмены" })).toContainText("Дарим скидку 30%");
+  await expect(page.getByRole("region", { name: "Предложение вместо отмены" })).toContainText("Можем сделать скидку 30%");
 });

@@ -11,7 +11,8 @@ const { products, stock, categories, productImages } = schema;
 export const PAGE_SIZE = 12;
 
 export const SORTS = {
-  popular: "Сначала популярные",
+  // ключ остался прежним, чтобы не ломать ссылки; сортировка — «в наличии, потом новые», не по популярности
+  popular: "Сначала в наличии",
   price_asc: "Сначала дешевле",
   price_desc: "Сначала дороже",
   name: "По названию",

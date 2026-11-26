@@ -26,7 +26,8 @@ export function GlassInput({ invalid, className, children }: { invalid?: boolean
       className={cn(
         "rounded-2xl border bg-text/5 backdrop-blur-sm transition-colors",
         "focus-within:border-violet/70 focus-within:bg-violet/10",
-        invalid ? "border-danger" : "border-border",
+        // граница поля должна отличаться от фона минимум в 3 раза по контрасту (WCAG 1.4.11)
+        invalid ? "border-danger" : "border-lilac/50",
         className,
       )}
     >
@@ -35,7 +36,7 @@ export function GlassInput({ invalid, className, children }: { invalid?: boolean
   );
 }
 
-export const inputClass = "h-12 w-full rounded-2xl bg-transparent px-4 text-base outline-none placeholder:text-muted/60";
+export const inputClass = "h-12 w-full rounded-2xl bg-transparent px-4 text-base outline-none placeholder:text-muted";
 
 export function Field({
   label,

@@ -3,6 +3,15 @@ import { and, avg, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { OrderStatus } from "@/db/schema";
 
+/** Причины, по которым модератор может скрыть отзыв (пользовательское соглашение, раздел 7) */
+export const HIDE_REASONS = {
+  ABUSE: "оскорбления или нецензурная лексика",
+  PERSONAL_DATA: "личные данные других людей",
+  ADS: "реклама или ссылки на другие магазины",
+  OFF_TOPIC: "отзыв не о товаре",
+} as const;
+export type HideReason = keyof typeof HIDE_REASONS;
+
 /** Отзыв можно оставить, когда заказ оплачен (и дальше), кроме отменённых */
 export const REVIEWABLE: OrderStatus[] = ["PAID", "ASSEMBLING", "SHIPPING", "DELIVERED"];
 
@@ -62,7 +71,7 @@ export async function purchaseOf(userId: string, productId: string) {
 export async function getMyReview(userId: string, productId: string) {
   return db.query.reviews.findFirst({
     where: and(eq(schema.reviews.userId, userId), eq(schema.reviews.productId, productId)),
-    columns: { id: true, rating: true, text: true, hidden: true },
+    columns: { id: true, rating: true, text: true, hidden: true, hiddenReason: true },
   });
 }
 
@@ -83,7 +92,7 @@ export async function getPendingReviews(userId: string, limit = 6) {
     .limit(limit);
 }
 
-/** Последние хорошие отзывы для главной */
+/** Последние отзывы для главной — с любой оценкой: прятать отрицательные нельзя */
 export async function getFeaturedReviews(limit = 8) {
   return db
     .select({
@@ -100,7 +109,7 @@ export async function getFeaturedReviews(limit = 8) {
     .from(schema.reviews)
     .innerJoin(schema.users, eq(schema.users.id, schema.reviews.userId))
     .innerJoin(schema.products, eq(schema.products.id, schema.reviews.productId))
-    .where(and(eq(schema.reviews.hidden, false), sql`${schema.reviews.rating} >= 4`))
+    .where(eq(schema.reviews.hidden, false))
     .orderBy(desc(schema.reviews.createdAt))
     .limit(limit);
 }

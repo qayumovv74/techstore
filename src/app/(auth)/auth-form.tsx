@@ -1,21 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button, Field } from "@/components/ui";
 import { PasswordField } from "@/components/password-field";
-import { GoogleButton, OrDivider } from "@/components/ui/sign-in";
+import { OrDivider, YandexButton } from "@/components/ui/sign-in";
+import { SignupConsents, type AgeChoice } from "./signup-consents";
 import { login, register } from "./actions";
 import type { FormState } from "@/lib/validation";
 
 const OAUTH_ERRORS: Record<string, string> = {
-  off: "Вход через Google пока не настроен. Войдите по почте и паролю.",
-  denied: "Вход через Google отменён.",
-  state: "Сессия входа через Google устарела. Попробуйте ещё раз.",
-  unverified: "Почта в Google-аккаунте не подтверждена.",
+  off: "Вход через Яндекс ID пока не настроен. Войдите по почте и паролю.",
+  denied: "Вход через Яндекс ID отменён.",
+  state: "Сессия входа через Яндекс ID устарела. Попробуйте ещё раз.",
   staff: "Сотрудники входят только по почте и паролю.",
-  error: "Google не ответил. Попробуйте ещё раз чуть позже.",
+  error: "Яндекс не ответил. Попробуйте ещё раз чуть позже.",
 };
 
 export function AuthForm({ mode, next, oauth }: { mode: "login" | "register"; next?: string; oauth?: string }) {
@@ -23,6 +23,7 @@ export function AuthForm({ mode, next, oauth }: { mode: "login" | "register"; ne
   const fe = state.fieldErrors ?? {};
   const isLogin = mode === "login";
   const oauthError = oauth ? OAUTH_ERRORS[oauth] ?? OAUTH_ERRORS.error : null;
+  const [age, setAge] = useState<AgeChoice>((state.values?.ageGroup as AgeChoice) ?? "");
 
   return (
     <div className="flex flex-col gap-6">
@@ -60,6 +61,12 @@ export function AuthForm({ mode, next, oauth }: { mode: "login" | "register"; ne
           />
         </div>
 
+        {!isLogin ? (
+          <div className="animate-element animate-delay-500">
+            <SignupConsents age={age} onAgeChange={setAge} values={state.values} errors={fe} />
+          </div>
+        ) : null}
+
         {isLogin ? (
           <div className="animate-element animate-delay-500 flex items-center justify-between text-sm">
             <label className="flex cursor-pointer items-center gap-3">
@@ -82,6 +89,7 @@ export function AuthForm({ mode, next, oauth }: { mode: "login" | "register"; ne
           <Button
             type="submit"
             loading={pending}
+            disabled={!isLogin && age === "CHILD"}
             rightIcon={<ArrowRight aria-hidden />}
             rightIconMotion="arrow"
             className="h-12 w-full rounded-2xl text-[15px]"
@@ -93,7 +101,7 @@ export function AuthForm({ mode, next, oauth }: { mode: "login" | "register"; ne
 
       <OrDivider className="animate-element animate-delay-700">или</OrDivider>
 
-      <GoogleButton next={next} label={isLogin ? "Войти через Google" : "Продолжить с Google"} className="animate-element animate-delay-800" />
+      <YandexButton next={next} label={isLogin ? "Войти с Яндекс ID" : "Продолжить с Яндекс ID"} className="animate-element animate-delay-800" />
 
       <p className="animate-element animate-delay-900 text-center text-sm text-muted">
         {isLogin ? (

@@ -119,6 +119,31 @@ async function Order({ params, searchParams }: PageProps<"/account/orders/[id]">
         </div>
       </div>
 
+      {order.status === "DELIVERED" ? (
+        // исправный товар — 7 дней, неисправный — по гарантии; обращение придёт с номером заказа
+        <section aria-labelledby="return-title" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-5 text-sm">
+          <div>
+            <h3 id="return-title" className="font-semibold">Товар не подошёл или неисправен?</h3>
+            <p className="mt-1 text-muted">
+              Исправный товар можно вернуть в течение 7 дней после получения, неисправный — по гарантии.{" "}
+              <Link href="/legal/returns" className="text-lilac underline-offset-2 hover:underline">Условия возврата</Link>
+            </p>
+          </div>
+          <Link href={`/support?topic=RETURN&order=${order.number}`} className={buttonVariants({ variant: "outline", className: "font-semibold" })}>
+            Вернуть товар
+          </Link>
+        </section>
+      ) : null}
+      {order.status === "ASSEMBLING" || order.status === "SHIPPING" ? (
+        <p className="text-sm text-muted">
+          До получения от заказа можно отказаться в любой момент —{" "}
+          <Link href={`/support?topic=RETURN&order=${order.number}`} className="font-semibold text-lilac underline-offset-2 hover:underline">
+            напишите нам
+          </Link>
+          , деньги вернём в течение 10 дней.
+        </p>
+      ) : null}
+
       {["PENDING_PAYMENT", "PAID"].includes(order.status) ? (
         // key: после «Оставить со скидкой» блок собирается заново, уже закрытым
         <CancelOrder

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, CreditCard, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import { getCatalog, getCategories, parseFilters } from "@/lib/catalog";
 import { ProductCard } from "@/components/product-card";
 import { ProductArt } from "@/components/product-art";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/cn";
 const perks = [
   { icon: Truck, title: "Доставка завтра", text: "Курьером по Москве, самовывоз — сегодня" },
   { icon: ShieldCheck, title: "Официальная гарантия", text: "Чек и гарантийный талон к каждому заказу" },
-  { icon: CreditCard, title: "Рассрочка 0-0-12", text: "Без первого взноса и переплаты на год" },
+  { icon: RotateCcw, title: "Возврат 7 дней", text: "Исправную технику — без объяснения причин" },
 ];
 
 export default function HomePage() {

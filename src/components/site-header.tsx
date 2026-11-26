@@ -14,7 +14,7 @@ import { MainNav } from "./main-nav";
 import { buttonVariants } from "./ui/button-variants";
 
 const searchInput =
-  "h-11 w-full rounded-full border border-border bg-text/5 pl-11 pr-4 text-sm outline-none transition-colors placeholder:text-muted/70 focus:border-violet/70 focus:bg-violet/10";
+  "h-11 w-full rounded-full border border-lilac/50 bg-text/5 pl-11 pr-4 text-sm outline-none transition-colors placeholder:text-muted focus:border-violet focus:bg-violet/10";
 
 export function SiteHeader() {
   return (
@@ -24,7 +24,7 @@ export function SiteHeader() {
           <Suspense fallback={<span className="font-medium text-text">Москва</span>}>
             <CityBar />
           </Suspense>
-          <Link href="/installment" className="hover:text-lilac">Рассрочка 0-0-12</Link>
+          <Link href="/legal/returns" className="hover:text-lilac">Возврат и обмен</Link>
           <Link href="/support" className="ml-auto hover:text-lilac">Поддержка</Link>
           <Link href="/contacts" className="hover:text-lilac">Пн–Вс 9:00–21:00 · Контакты</Link>
         </div>

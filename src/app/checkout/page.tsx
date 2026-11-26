@@ -9,6 +9,7 @@ import { getCity } from "@/lib/city";
 import { deliveryInfo } from "@/data/cities";
 import { CheckoutForm } from "./checkout-form";
 import { VerifyEmailNotice } from "@/components/verify-email-notice";
+import { hasCurrentConsent } from "@/lib/consents";
 
 export const metadata: Metadata = { title: "Оформление заказа" };
 
@@ -37,7 +38,7 @@ async function Checkout() {
   const [cart, city, profile, addresses] = await Promise.all([
     getCart(),
     getCity(),
-    db.query.users.findFirst({ where: eq(schema.users.id, user.id), columns: { phone: true } }),
+    db.query.users.findFirst({ where: eq(schema.users.id, user.id), columns: { phone: true, consentVersion: true, ageGroup: true } }),
     db.query.addresses.findMany({
       where: eq(schema.addresses.userId, user.id),
       orderBy: [desc(schema.addresses.isDefault), desc(schema.addresses.createdAt)],
@@ -56,6 +57,8 @@ async function Checkout() {
       count={cart.count}
       courier={{ when: info.courier, price: info.courierPrice }}
       pickupWhen={info.pickup}
+      needsConsent={!hasCurrentConsent(profile?.consentVersion)}
+      teen={profile?.ageGroup === "TEEN"}
     />
   );
 }

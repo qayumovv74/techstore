@@ -7,8 +7,21 @@ import { Button, Field, GlassInput } from "@/components/ui";
 import { SUPPORT_TOPICS } from "@/lib/validation";
 import { sendSupportMessage, type SupportState } from "./actions";
 import { cn } from "@/lib/cn";
+import { ConsentCheck, DocLink } from "@/components/consent-check";
 
-export function SupportForm({ name, email, order, topic }: { name?: string; email?: string; order?: string; topic?: string }) {
+export function SupportForm({
+  name,
+  email,
+  order,
+  topic,
+  needsConsent = true,
+}: {
+  name?: string;
+  email?: string;
+  order?: string;
+  topic?: string;
+  needsConsent?: boolean;
+}) {
   const [state, action, pending] = useActionState<SupportState, FormData>(sendSupportMessage, {});
   const fe = state.fieldErrors ?? {};
   const v = state.values ?? {};
@@ -38,7 +51,7 @@ export function SupportForm({ name, email, order, topic }: { name?: string; emai
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="font-medium text-muted">Тема</span>
           <GlassInput>
-            <select name="topic" defaultValue={v.topic ?? topic ?? "ORDER"} className="h-12 w-full rounded-2xl bg-transparent px-4 text-base outline-none">
+            <select name="topic" defaultValue={v.topic ?? topic ?? "ORDER"} className="h-12 w-full rounded-2xl bg-transparent px-4 text-base outline-none focus-visible:outline-none">
               {Object.entries(SUPPORT_TOPICS).map(([k, label]) => (
                 <option key={k} value={k} className="bg-surface">{label}</option>
               ))}
@@ -55,12 +68,17 @@ export function SupportForm({ name, email, order, topic }: { name?: string; emai
           defaultValue={v.message}
           placeholder="Опишите проблему: что заказали, что пошло не так и как вам будет удобнее решить вопрос"
           className={cn(
-            "rounded-2xl border bg-text/5 px-4 py-3 text-base outline-none backdrop-blur-sm transition-colors placeholder:text-muted/60 focus:border-violet/70 focus:bg-violet/10",
-            fe.message ? "border-danger" : "border-border",
+            "rounded-2xl border bg-text/5 px-4 py-3 text-base outline-none backdrop-blur-sm transition-colors placeholder:text-muted focus:border-violet/70 focus:bg-violet/10",
+            fe.message ? "border-danger" : "border-lilac/50",
           )}
         />
         {fe.message ? <span className="text-danger">{fe.message[0]}</span> : null}
       </label>
+      {needsConsent ? (
+        <ConsentCheck name="consent" defaultChecked={v.consent === "on"} errors={fe.consent}>
+          Я даю <DocLink href="/legal/consent">согласие на обработку персональных данных</DocLink>, чтобы мне ответили на это обращение
+        </ConsentCheck>
+      ) : null}
       {state.error ? <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm text-danger">{state.error}</p> : null}
       <Button loading={pending} leftIcon={<Mail aria-hidden />} leftIconMotion="mail" className="h-12 w-full rounded-2xl sm:w-fit sm:px-8">
         {pending ? "Отправляем…" : "Отправить в поддержку"}

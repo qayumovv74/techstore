@@ -8,14 +8,17 @@ import { formatPrice } from "@/lib/format";
 import type { RetentionOffer } from "@/lib/retention";
 import { cancelMyOrder, keepWithDiscount } from "./actions";
 
-function Submit({ children, variant }: { children: React.ReactNode; variant?: "ghost" }) {
+function Submit({ children, variant, className }: { children: React.ReactNode; variant?: "ghost" | "outline"; className?: string }) {
   const { pending } = useFormStatus();
   return (
-    <Button variant={variant} loading={pending} className={variant ? "text-danger hover:text-danger" : undefined}>
+    <Button variant={variant} loading={pending} className={className ?? (variant === "ghost" ? "text-danger hover:text-danger" : undefined)}>
       {children}
     </Button>
   );
 }
+
+/** Обе кнопки предложения выглядят одинаково: отказаться от скидки должно быть так же легко, как согласиться */
+const OFFER_BUTTON = "h-12 w-full";
 
 /**
  * «Отменить заказ». Если покупателю ещё не предлагали скидку — сначала предлагаем её.
@@ -53,23 +56,23 @@ export function CancelOrder({
         <div className="flex items-start gap-3">
           <Gift className="mt-0.5 size-6 shrink-0 text-lilac" aria-hidden />
           <div>
-            <h3 className="text-lg font-bold">Подождите! Дарим скидку {offer.percent}%</h3>
+            <h3 className="text-lg font-bold">Можем сделать скидку {offer.percent}%</h3>
             <p className="mt-1 text-sm text-muted">
               {offer.refund
-                ? `Оставьте заказ — и мы вернём ${formatPrice(offer.refund)} на карту.`
-                : `Оставьте заказ — он будет стоить ${formatPrice(offer.newTotal)} вместо ${formatPrice(total)}.`}{" "}
-              Такое предложение бывает один раз.
+                ? `Если оставите заказ, вернём ${formatPrice(offer.refund)} на карту.`
+                : `Если оставите заказ, он будет стоить ${formatPrice(offer.newTotal)} вместо ${formatPrice(total)}.`}{" "}
+              Предлагаем один раз. Отменить заказ можно сразу — кнопка рядом.
             </p>
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap gap-3">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <form action={keepWithDiscount}>
             <input type="hidden" name="id" value={orderId} />
-            <Submit>Оставить заказ со скидкой</Submit>
+            <Submit variant="outline" className={OFFER_BUTTON}>Оставить заказ со скидкой</Submit>
           </form>
           <form action={cancelMyOrder}>
             <input type="hidden" name="id" value={orderId} />
-            <Submit variant="ghost">Всё равно отменить</Submit>
+            <Submit variant="outline" className={OFFER_BUTTON}>Нет, отменить заказ</Submit>
           </form>
         </div>
       </section>

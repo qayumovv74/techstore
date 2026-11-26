@@ -2,10 +2,13 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
-import { createSession, revokeSessions } from "@/lib/session";
+import { createSession, deleteSession, revokeSessions } from "@/lib/session";
+import { recordConsents } from "@/lib/consents";
+import { deleteAccount, ordersBlockingDeletion } from "@/lib/account";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { recordAuthEvent } from "@/lib/audit";
 import { removeUpload, saveAvatar, UploadError } from "@/lib/uploads";
@@ -145,4 +148,38 @@ export async function removeAvatar() {
   await db.update(schema.users).set({ avatarUrl: null }).where(eq(schema.users.id, user.id));
   await removeUpload(user.avatarUrl);
   revalidatePath("/", "layout");
+}
+
+/** Переключатель «Новости и скидки» в профиле. Каждое изменение пишется в журнал согласий */
+export async function setMarketing(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser("/account/profile");
+  const want = fd.get("marketing") === "on";
+  const [changed] = await db
+    .update(schema.users)
+    .set({ marketingOptIn: want })
+    .where(and(eq(schema.users.id, user.id), eq(schema.users.marketingOptIn, !want)))
+    .returning({ id: schema.users.id });
+  if (changed) await recordConsents(user.id, "profile", [{ kind: "MARKETING", granted: want }]);
+  revalidatePath("/account/profile");
+  return { ok: true, message: want ? "Подписка включена" : "Вы отписались от новостей", nonce: Date.now() };
+}
+
+/**
+ * «Удалить аккаунт»: стираем личные данные, заказы остаются обезличенными на 3 года (раздел 9 Политики).
+ * Пока есть оплаченный и ещё не полученный заказ, удалить нельзя — не сможем связаться по доставке и возврату денег.
+ */
+export async function deleteMyAccount(_: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser("/account/profile");
+  if (user.role !== "CUSTOMER") return { error: "Аккаунт сотрудника удаляет администратор." };
+  if (fd.get("confirm") !== "yes") return { error: "Подтвердите удаление." };
+
+  const blocking = await ordersBlockingDeletion(user.id);
+  if (blocking.length) {
+    const numbers = blocking.map((o) => `TS-${o.number}`).join(", ");
+    return { error: `Сначала дождитесь получения или отмените заказ: ${numbers}. После этого аккаунт можно будет удалить.` };
+  }
+
+  await deleteAccount(user.id);
+  await deleteSession();
+  redirect("/account-deleted");
 }

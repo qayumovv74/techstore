@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fillSignup } from "./helpers";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -9,9 +10,7 @@ async function register(page: Page, name: string) {
   const email = `extra-${Date.now()}-${Math.round(Math.random() * 1e4)}@test.ru`; // латиница: кириллица в email не проходит проверку
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Имя").filter({ visible: true }).fill(name);
-  await page.getByLabel("Email").filter({ visible: true }).fill(email);
-  await page.getByLabel("Пароль").filter({ visible: true }).fill("testpass123");
+  await fillSignup(page, { name: name, email: email, password: "testpass123" });
   await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
   await page.waitForURL("**/account");
   return email;
@@ -31,6 +30,7 @@ test("поддержка: гость отправляет обращение и 
   await page.getByLabel("Email для ответа").fill(`support-${Date.now()}@test.ru`);
   await page.getByLabel("Тема").selectOption("DELIVERY");
   await page.getByLabel("Что случилось?").fill("коротко");
+  await page.getByRole("checkbox", { name: /согласие на обработку персональных данных/ }).check();
   await page.getByRole("button", { name: "Отправить в поддержку" }).click();
   await expect(page.getByText("Опишите ситуацию подробнее")).toBeVisible();
 

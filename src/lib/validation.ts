@@ -15,6 +15,31 @@ export const registerSchema = z.object({
     .regex(/[0-9]/, "Нужна хотя бы одна цифра"),
 });
 
+/**
+ * Возраст и галочки при регистрации (по почте и через Яндекс ID).
+ * Все галочки по умолчанию пустые: согласие считается данным, только если человек сам её поставил.
+ * Младше 14 лет регистрация закрыта, с 14 до 17 — только с согласия родителя.
+ */
+export const signupConsentsSchema = z
+  .object({
+    ageGroup: z.enum(["ADULT", "TEEN", "CHILD"], { error: "Выберите возраст" }),
+    consent: z.literal("on", { error: "Без согласия на обработку персональных данных создать аккаунт нельзя" }),
+    parental: z.string(),
+    marketing: z.string(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.ageGroup === "CHILD") ctx.addIssue({ code: "custom", path: ["ageGroup"], message: "Зарегистрироваться можно с 14 лет" });
+    if (d.ageGroup === "TEEN" && d.parental !== "on") {
+      ctx.addIssue({ code: "custom", path: ["parental"], message: "Нужно подтвердить, что родитель или законный представитель согласен" });
+    }
+  });
+
+/** Поля галочек из формы: снятая галочка в FormData отсутствует — превращаем её в пустую строку */
+export function readSignupConsents(fd: FormData) {
+  const str = (k: string) => String(fd.get(k) ?? "");
+  return { ageGroup: str("ageGroup"), consent: str("consent"), parental: str("parental"), marketing: str("marketing") };
+}
+
 export type FormState = {
   error?: string;
   fieldErrors?: Partial<Record<string, string[]>>;

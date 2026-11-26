@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { PhoneInput } from "@/components/phone-input";
 import { Button, Field } from "@/components/ui";
@@ -7,6 +8,7 @@ import { formatPrice } from "@/lib/format";
 import type { ActionState } from "@/lib/validation";
 import { submitCheckout } from "./actions";
 import { ArrowRight } from "lucide-react";
+import { ConsentCheck, DocLink } from "@/components/consent-check";
 
 type Address = { id: string; label: string; city: string; street: string; apartment: string | null; isDefault: boolean };
 
@@ -19,11 +21,16 @@ export function CheckoutForm(props: {
   count: number;
   courier: { when: string; price: number };
   pickupWhen: string;
+  /** аккаунт создан до галочек или согласие с тех пор поменялось — спрашиваем здесь */
+  needsConsent: boolean;
+  /** покупателю 14–17 лет: на покупку нужно согласие родителя (ст. 26 ГК РФ) */
+  teen: boolean;
 }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(submitCheckout, {});
   const v = state.values ?? {};
   const fe = state.fieldErrors ?? {};
-  const [delivery, setDelivery] = useState(v.delivery || "COURIER");
+  // по умолчанию — бесплатный способ: платная доставка выбирается только явно
+  const [delivery, setDelivery] = useState(v.delivery || (props.courier.price ? "PICKUP" : "COURIER"));
   const defaultAddress = props.addresses.find((a) => a.isDefault)?.id ?? props.addresses[0]?.id ?? "new";
   const [addressId, setAddressId] = useState(v.addressId || defaultAddress);
   const deliveryPrice = delivery === "PICKUP" ? 0 : props.courier.price;
@@ -46,7 +53,10 @@ export function CheckoutForm(props: {
               { id: "COURIER", title: "Курьером", sub: `${props.courier.when} · ${props.courier.price ? formatPrice(props.courier.price) : "бесплатно"}` },
               { id: "PICKUP", title: "Самовывоз", sub: `${props.pickupWhen} · бесплатно` },
             ].map((o) => (
-              <label key={o.id} className={`cursor-pointer rounded-xl border-2 p-4 ${delivery === o.id ? "border-primary" : "border-border"}`}>
+              <label
+                key={o.id}
+                className={`cursor-pointer rounded-xl border-2 p-4 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lilac ${delivery === o.id ? "border-primary" : "border-lilac/50"}`}
+              >
                 <input type="radio" name="delivery" value={o.id} checked={delivery === o.id} onChange={() => setDelivery(o.id)} className="sr-only" />
                 <span className="block font-semibold">{o.title}</span>
                 <span className="text-sm text-muted">{o.sub}</span>
@@ -83,14 +93,14 @@ export function CheckoutForm(props: {
               ) : null}
             </div>
           ) : (
-            <p className="mt-4 text-sm text-muted">Заберёте в пункте выдачи TechStore, {props.city}. Пришлём SMS, когда заказ будет готов.</p>
+            <p className="mt-4 text-sm text-muted">Заберёте в пункте выдачи TechStore, {props.city}. Письмо на почту придёт при каждой смене статуса заказа.</p>
           )}
         </section>
 
         <section className="rounded-2xl border border-border bg-surface p-5">
           <h2 className="font-semibold">3. Комментарий</h2>
           <textarea name="comment" defaultValue={v.comment} rows={3} maxLength={500} placeholder="Например, позвонить за час"
-            className="mt-3 w-full rounded-xl border border-border bg-bg p-3 text-sm outline-none focus:border-primary" />
+            className="mt-3 w-full rounded-xl border border-lilac/50 bg-bg p-3 text-sm outline-none placeholder:text-muted focus:border-primary" />
         </section>
       </div>
 
@@ -103,11 +113,31 @@ export function CheckoutForm(props: {
           <span className="font-semibold">Итого</span>
           <span className="text-2xl font-bold">{formatPrice(props.itemsTotal + deliveryPrice)}</span>
         </div>
+        {props.needsConsent || props.teen ? (
+          <div className="mt-5 flex flex-col gap-3 border-t border-border pt-4">
+            {props.needsConsent ? (
+              <ConsentCheck name="consent" defaultChecked={v.consent === "on"} errors={fe.consent}>
+                Я даю <DocLink href="/legal/consent">согласие на обработку персональных данных</DocLink> для оформления и доставки заказа
+              </ConsentCheck>
+            ) : null}
+            {props.teen ? (
+              <ConsentCheck name="parental" defaultChecked={v.parental === "on"} errors={fe.parental}>
+                Родитель или другой законный представитель согласен на эту покупку
+              </ConsentCheck>
+            ) : null}
+          </div>
+        ) : null}
         {state.error ? <p role="alert" className="mt-4 rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{state.error}</p> : null}
         <Button loading={pending} size="lg" rightIcon={<ArrowRight aria-hidden />} rightIconMotion="arrow" className="mt-5 h-12 w-full">
           {pending ? "Оформляем…" : "Перейти к оплате"}
         </Button>
         <p className="mt-2 text-center text-xs text-muted">Товары резервируются на 15 минут</p>
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          Нажимая «Перейти к оплате», вы принимаете{" "}
+          <Link href="/legal/terms" className="text-lilac underline-offset-2 hover:underline">условия продажи</Link>. Вернуть исправный
+          товар можно в течение 7 дней —{" "}
+          <Link href="/legal/returns" className="text-lilac underline-offset-2 hover:underline">как это сделать</Link>.
+        </p>
       </aside>
     </form>
   );

@@ -23,11 +23,11 @@ export function ReviewForm({ productId, initial }: { productId: string; initial?
         <div className="mt-2 flex items-center gap-3">
           <div className="flex" onMouseLeave={() => setHover(0)}>
             {[1, 2, 3, 4, 5].map((n) => (
-              <label key={n} className="cursor-pointer p-0.5" onMouseEnter={() => setHover(n)}>
+              <label key={n} className="cursor-pointer rounded-md p-0.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lilac" onMouseEnter={() => setHover(n)}>
                 <input type="radio" name="rating" value={n} checked={rating === n} onChange={() => setRating(n)} className="sr-only" aria-label={`${n} из 5 — ${HINTS[n]}`} />
                 <Star
                   aria-hidden
-                  className={cn("size-7 transition-transform", n <= shown ? "scale-110 fill-[#f5c26b] text-[#f5c26b]" : "text-white/25")}
+                  className={cn("size-7 transition-transform", n <= shown ? "scale-110 fill-[#f5c26b] text-[#f5c26b]" : "text-white/50")}
                 />
               </label>
             ))}
@@ -45,8 +45,8 @@ export function ReviewForm({ productId, initial }: { productId: string; initial?
           defaultValue={state.values?.text ?? initial?.text}
           placeholder="Что понравилось, что нет, кому подойдёт"
           className={cn(
-            "rounded-2xl border bg-text/5 px-4 py-3 text-base outline-none backdrop-blur-sm transition-colors placeholder:text-muted/60 focus:border-violet/70 focus:bg-violet/10",
-            state.fieldErrors?.text ? "border-danger" : "border-border",
+            "rounded-2xl border bg-text/5 px-4 py-3 text-base outline-none backdrop-blur-sm transition-colors placeholder:text-muted focus:border-violet/70 focus:bg-violet/10",
+            state.fieldErrors?.text ? "border-danger" : "border-lilac/50",
           )}
         />
         {state.fieldErrors?.text ? <span className="text-danger">{state.fieldErrors.text[0]}</span> : null}

@@ -49,11 +49,17 @@ async function getTransport() {
 export const mailIsReal = () =>
   process.env.MAIL_TRANSPORT !== "json" && Boolean(process.env.SMTP_HOST && process.env.SMTP_USER);
 
+export type MailAttachment = { filename: string; content: string; contentType: string };
+
 type MailOptions = {
   /** куда пойдёт ответ, если получатель нажмёт «Ответить» */
   replyTo?: string;
   /** имя отправителя вместо стандартного «TechStore» */
   fromName?: string;
+  /** дополнительные заголовки — например, List-Unsubscribe в письмах с новостями */
+  headers?: Record<string, string>;
+  /** вложения — например, памятка о возврате к письму об оплате */
+  attachments?: MailAttachment[];
 };
 
 /** Адрес отправителя из MAIL_FROM («TechStore <x@y>») или SMTP_USER */
@@ -68,7 +74,7 @@ export async function sendMail(to: string, subject: string, html: string, text: 
     const from = opts.fromName
       ? { name: opts.fromName, address: senderAddress() }
       : process.env.MAIL_FROM ?? `TechStore <${senderAddress()}>`;
-    const info = await t.sendMail({ from, to, subject, html, text, replyTo: opts.replyTo });
+    const info = await t.sendMail({ from, to, subject, html, text, replyTo: opts.replyTo, headers: opts.headers, attachments: opts.attachments });
     const previewUrl = isTest ? nodemailer.getTestMessageUrl(info) || undefined : undefined;
     console.log(`[mail] «${subject}» → ${to}${previewUrl ? ` · просмотр: ${previewUrl}` : ""}`);
     return { ok: true, previewUrl };

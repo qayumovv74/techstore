@@ -33,6 +33,8 @@ export async function verifySession(token: string | undefined): Promise<SessionP
   if (!token) return null;
   try {
     const { payload } = await jwtVerify<SessionPayload>(token, key(), { algorithms: ["HS256"] });
+    // токен подписан нашим ключом, но это не сессия (например, без userId) — не пускаем
+    if (typeof payload.userId !== "string" || typeof payload.role !== "string") return null;
     return { userId: payload.userId, role: payload.role, sv: typeof payload.sv === "number" ? payload.sv : 0 };
   } catch {
     return null; // истёк, подделан или битый

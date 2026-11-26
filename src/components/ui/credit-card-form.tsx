@@ -305,7 +305,7 @@ export function CreditCardForm({
 }
 
 const fieldClass =
-  "h-12 w-full rounded-2xl border border-border bg-text/5 px-4 text-base outline-none backdrop-blur-sm transition-colors placeholder:text-muted/60 focus:border-violet/70 focus:bg-violet/10";
+  "h-12 w-full rounded-2xl border border-lilac/50 bg-text/5 px-4 text-base outline-none backdrop-blur-sm transition-colors placeholder:text-muted focus:border-violet/70 focus:bg-violet/10";
 
 const CSS = `
 .ccp-card { width: 100%; max-width: 420px; margin: 0 auto; perspective: 1200px; container-type: inline-size; }

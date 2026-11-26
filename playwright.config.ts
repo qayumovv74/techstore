@@ -36,6 +36,9 @@ export default defineConfig({
       UPLOAD_DIR: "test-results/uploads", // фото из тестов не попадают в рабочую папку
       PASSWORD_PEPPER: E2E_PEPPER, // тот же перец, что у сида в global-setup
       RATE_LIMIT: "off", // все тесты идут с одного IP — лимиты по IP сработали бы сразу
+      // ненастоящие ключи Яндекс ID: тест проверяет, куда ведёт кнопка, до самого Яндекса не доходит
+      YANDEX_CLIENT_ID: "e2e-yandex-client",
+      YANDEX_CLIENT_SECRET: "e2e-yandex-secret",
     },
   },
   projects: [

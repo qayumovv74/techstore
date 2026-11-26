@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getProduct, getSimilar } from "@/lib/catalog";
-import { formatPrice, installment } from "@/lib/format";
+import { formatPrice } from "@/lib/format";
 import { getFavoriteIds } from "@/lib/favorites";
 import { getCartIds } from "@/lib/cart";
 import { getCity } from "@/lib/city";
@@ -65,12 +65,11 @@ async function Product({ params }: { params: PageProps<"/product/[slug]">["param
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-3xl font-bold">{formatPrice(product.price)}</p>
-                <p className="mt-1 text-sm text-muted">или от {installment(product.price)} ₽/мес · рассрочка 0-0-12</p>
               </div>
               <FavoriteButton productId={product.id} initial={favs.has(product.id)} className="size-11 border border-border" />
             </div>
             <p className={`mt-1 text-sm ${left > 0 ? "text-primary" : "text-danger"}`}>
-              {left > 0 ? (left <= 3 ? `Осталось ${left} шт. — успейте` : `В наличии: ${left} шт.`) : "Нет в наличии"}
+              {left > 0 ? (left <= 3 ? `Осталось ${left} шт.` : `В наличии: ${left} шт.`) : "Нет в наличии"}
             </p>
             <div className="mt-4">
               <AddToCart productId={product.id} inCart={cartIds.has(product.id)} disabled={left <= 0} size="lg" />
@@ -122,7 +121,11 @@ async function Similar({ id, categoryId, price }: { id: string; categoryId: stri
   if (!items.length) return null;
   return (
     <section className="mt-14">
-      <h2 className="text-xl font-bold">Похожие по цене</h2>
+      <h2 className="text-xl font-bold">Похожие товары</h2>
+      <p className="mt-1 text-xs text-muted">
+        Та же категория и близкая цена — одинаково для всех.{" "}
+        <Link href="/legal/recommendations" className="text-lilac underline-offset-2 hover:underline">Как это работает</Link>
+      </p>
       <ul className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
         {items.map((p) => (
           <li key={p.id} className="flex">

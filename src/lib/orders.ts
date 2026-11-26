@@ -2,11 +2,12 @@ import "server-only";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { OrderStatus } from "@/db/schema";
-import { sendMail } from "@/lib/mail";
-import { orderCreatedMail, orderPaidMail, orderStatusMail } from "@/lib/mail/templates";
+import { sendMail, type MailAttachment } from "@/lib/mail";
+import { orderCreatedMail, orderPaidMail, orderRefundedMail, orderStatusMail } from "@/lib/mail/templates";
 import { createPayment } from "@/lib/payments/mock";
 import { CHANNEL } from "@/lib/realtime";
 import { retentionOffer } from "@/lib/retention";
+import { isDeletedEmail } from "@/lib/deleted-account";
 
 export const RESERVE_MINUTES = 15;
 
@@ -244,9 +245,9 @@ export async function applyPaymentResult(externalId: string, amount: number, suc
     }
 
     if (order.status !== "PENDING_PAYMENT") {
-      // Деньги пришли, а резерв уже снят — возвращаем (в реальном шлюзе тут вызов refund API)
+      // Деньги пришли, а резерв уже снят — возвращаем (в реальном шлюзе тут вызов refund API) и пишем покупателю
       await tx.update(schema.payments).set({ status: "REFUNDED" }).where(eq(schema.payments.id, payment.id));
-      return "refunded" as const;
+      return { refundedOrderId: order.id };
     }
 
     const items = await tx.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, order.id));
@@ -266,16 +267,22 @@ export async function applyPaymentResult(externalId: string, amount: number, suc
     return { paidOrderId: order.id };
   });
 
-  if (typeof outcome === "object") void notify(outcome.paidOrderId, "paid");
-  return typeof outcome === "object" ? "paid" : outcome;
+  if (typeof outcome === "string") return outcome;
+  if ("refundedOrderId" in outcome && outcome.refundedOrderId) {
+    void notify(outcome.refundedOrderId, "refunded");
+    return "refunded" as const;
+  }
+  if ("paidOrderId" in outcome && outcome.paidOrderId) void notify(outcome.paidOrderId, "paid");
+  return "paid" as const;
 }
 
-async function notify(orderId: string, kind: "created" | "paid" | "status") {
+async function notify(orderId: string, kind: "created" | "paid" | "status" | "refunded") {
   const order = await db.query.orders.findFirst({
     where: eq(schema.orders.id, orderId),
     with: { items: true, user: { columns: { email: true } } },
   });
-  if (!order) return;
+  // аккаунт удалён — его почта стёрта, писать некуда
+  if (!order || isDeletedEmail(order.user.email)) return;
   const data = {
     id: order.id,
     number: order.number,
@@ -283,8 +290,15 @@ async function notify(orderId: string, kind: "created" | "paid" | "status") {
     status: order.status,
     items: order.items.map((i) => ({ name: i.nameAtPurchase, qty: i.qty, price: i.priceAtPurchase })),
   };
-  const mail = kind === "created" ? orderCreatedMail(data) : kind === "paid" ? orderPaidMail(data) : orderStatusMail(data);
-  await sendMail(order.user.email, mail.subject, mail.html, mail.text);
+  const mail: { subject: string; html: string; text: string; attachments?: MailAttachment[] } =
+    kind === "created"
+      ? orderCreatedMail(data)
+      : kind === "paid"
+        ? orderPaidMail(data)
+        : kind === "refunded"
+          ? orderRefundedMail(data)
+          : orderStatusMail(data);
+  await sendMail(order.user.email, mail.subject, mail.html, mail.text, { attachments: mail.attachments });
 }
 
 /** Актуальный (последний неоплаченный) платёж заказа — для кнопки «Оплатить» */

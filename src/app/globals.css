@@ -197,3 +197,13 @@ h1, h2, h3 {
   --primitive-control-solid-active: #8160b3;
   --primitive-ring: rgb(196 181 232 / 0.6);
 }
+
+/* ─── Доступность ─────────────────────────────────────────────────── */
+/*
+  Видимая рамка фокуса для всего, что управляется с клавиатуры. :where() — нулевая специфичность:
+  у кнопок и полей свои стили фокуса (кольцо, подсветка рамки), они важнее этого запасного варианта.
+*/
+:where(a, button, summary, [tabindex]:not([tabindex="-1"]), input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--color-lilac);
+  outline-offset: 2px;
+}

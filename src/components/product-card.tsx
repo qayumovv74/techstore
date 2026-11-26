@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { formatPrice, installment } from "@/lib/format";
+import { formatPrice } from "@/lib/format";
 import { ProductArt } from "./product-art";
 import { FavoriteButton } from "./favorite-button";
 import { AddToCart } from "./add-to-cart";
@@ -18,7 +18,7 @@ export type CardProduct = {
   image: string | null;
 };
 
-/** Карточка в духе крупных магазинов техники: фото, ключевые характеристики, цена, рассрочка, наличие */
+/** Карточка в духе крупных магазинов техники: фото, ключевые характеристики, цена, наличие */
 /** eager — для карточек первого экрана: их фото и есть LCP, ленивая загрузка его тормозит */
 export function ProductCard({ p, favored = false, inCart = false, eager = false }: { p: CardProduct; favored?: boolean; inCart?: boolean; eager?: boolean }) {
   const left = Number(p.available);
@@ -50,7 +50,6 @@ export function ProductCard({ p, favored = false, inCart = false, eager = false 
 
       <div className="mt-auto pt-3">
         <p className="price text-lg font-bold">{formatPrice(p.price)}</p>
-        <p className="text-xs text-muted">от {installment(p.price)} ₽/мес в рассрочку</p>
         <p className={`mt-1 text-xs ${left > 0 ? "text-lilac" : "text-danger"}`}>
           {left > 0 ? (left <= 3 ? `Осталось ${left} шт.` : "В наличии") : "Нет в наличии"}
         </p>

@@ -1,13 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fillSignup } from "./helpers";
 
 /** Каждый тест — свой новый пользователь, чтобы тесты не мешали друг другу */
 async function signUp(page: Page) {
   const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@test.ru`;
   await page.goto("/register");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Имя").filter({ visible: true }).fill("Тестовый Покупатель");
-  await page.getByLabel("Email").filter({ visible: true }).fill(email);
-  await page.getByLabel("Пароль").filter({ visible: true }).fill("secret123");
+  await fillSignup(page, { name: "Тестовый Покупатель", email: email, password: "secret123" });
   await page.getByRole("button", { name: "Создать аккаунт" }).filter({ visible: true }).click();
   await page.waitForURL("**/account");
   return email;

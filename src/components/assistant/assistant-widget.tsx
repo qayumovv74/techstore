@@ -154,7 +154,7 @@ function Widget({ userName, avatarUrl }: { userName: string | null; avatarUrl: s
                     maxLength={500}
                     autoComplete="off"
                     placeholder="Например: ноутбук до 80 000"
-                    className="h-11 min-w-0 flex-1 rounded-2xl border border-border bg-text/5 px-4 text-sm outline-none placeholder:text-muted/60 focus:border-violet/70"
+                    className="h-11 min-w-0 flex-1 rounded-2xl border border-lilac/50 bg-text/5 px-4 text-sm outline-none placeholder:text-muted focus:border-violet/70"
                   />
                   <button
                     type="submit"

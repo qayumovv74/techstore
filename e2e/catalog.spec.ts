@@ -46,7 +46,7 @@ test("страница товара: цена, характеристики, п�
   await page.goto("/product/apple-iphone-17-pro-256gb");
   await expect(main(page).getByRole("heading", { level: 1 })).toHaveText("iPhone 17 Pro 256GB");
   await expect(main(page).getByText("Характеристики")).toBeVisible();
-  await expect(main(page).getByRole("heading", { name: "Похожие по цене" })).toBeVisible();
+  await expect(main(page).getByRole("heading", { name: "Похожие товары" })).toBeVisible();
 });
 
 test("несуществующий товар — страница 404", async ({ page }) => {
@@ -55,7 +55,7 @@ test("несуществующий товар — страница 404", async (
 });
 
 test("нет горизонтальной прокрутки", async ({ page }) => {
-  for (const url of ["/", "/catalog", "/product/apple-iphone-17-pro-256gb"]) {
+  for (const url of ["/", "/catalog", "/product/apple-iphone-17-pro-256gb", "/legal/privacy"]) {
     await page.goto(url);
     await page.waitForLoadState("networkidle");
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), url).toBe(false);

@@ -1,8 +1,7 @@
 import { execSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
 import { SignJWT } from "jose";
 import { Client } from "pg";
-import { E2E_PEPPER } from "./helpers";
+import { E2E_PEPPER, envFileValue } from "./helpers";
 
 const ADMIN_URL = "postgres://techstore:techstore@localhost:5432/postgres";
 const TEST_DB = "postgres://techstore:techstore@localhost:5432/techstore_test";
@@ -29,6 +28,7 @@ export default async function globalSetup() {
     "/cart", "/checkout", "/delivery", "/account", "/account/orders", "/account/profile", "/account/addresses",
     "/account/favorites", "/admin", "/admin/orders", "/admin/users", "/admin/products", "/admin/products/new",
     "/admin/categories", "/admin/support", "/support", "/verify-email", "/api/health",
+    "/legal/privacy", "/requisites", "/contacts", "/register/yandex", "/unsubscribed", "/account-deleted",
   ];
   // Закрытые страницы без входа отдают редирект на /login и не собираются — тогда их
   // компиляция случится посреди тестов. Поэтому прогреваем их ещё раз с сессией админа.
@@ -54,11 +54,4 @@ async function adminSessionCookie() {
     .setExpirationTime("1h")
     .sign(new TextEncoder().encode(secret));
   return `ts_session=${token}`;
-}
-
-/** Значение из .env без загрузки всего файла в окружение тестов */
-function envFileValue(name: string) {
-  if (!existsSync(".env")) return undefined;
-  const line = readFileSync(".env", "utf8").split(/\r?\n/).find((l) => l.startsWith(`${name}=`));
-  return line?.slice(name.length + 1).trim().replace(/^["']|["']$/g, "");
 }

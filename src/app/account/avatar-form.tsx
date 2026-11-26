@@ -30,7 +30,7 @@ export function AvatarForm({ name, src }: { name: string; src: string | null }) 
 
       <form action={action} key={state.nonce ?? "form"} className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
-          <label className={buttonVariants({ variant: "outline", className: "cursor-pointer font-semibold" })}>
+          <label className={buttonVariants({ variant: "outline", className: "cursor-pointer font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-lilac" })}>
             <Camera aria-hidden />
             {src || shown ? "Выбрать другое фото" : "Загрузить фото"}
             <input

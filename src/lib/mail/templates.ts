@@ -1,10 +1,11 @@
 import { formatPrice, statusLabel } from "@/lib/format";
-import { appUrl } from "./index";
+import { getSeller, sellerTitle } from "@/lib/seller";
+import { appUrl, type MailAttachment } from "./index";
 
 // Письма собраны таблицами и inline-стилями — так их одинаково показывают Gmail, Яндекс и Outlook
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-function layout(title: string, body: string, footer = "Письмо отправлено автоматически, отвечать на него не нужно.") {
+function layout(title: string, body: string, footer = "Письмо отправлено автоматически, отвечать на него не нужно.", footerHtml?: string) {
   return `<!doctype html><html lang="ru"><body style="margin:0;background:#f5f3fa;font-family:Arial,sans-serif;color:#02010a">
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f3fa;padding:24px 0"><tr><td align="center">
 <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden">
@@ -13,7 +14,7 @@ function layout(title: string, body: string, footer = "Письмо отправ
 <h1 style="margin:0 0 16px;font-size:20px">${esc(title)}</h1>
 ${body}
 </td></tr>
-<tr><td style="padding:16px 28px;background:#efeaf8;color:#4b3f6b;font-size:12px">${esc(footer)}</td></tr>
+<tr><td style="padding:16px 28px;background:#efeaf8;color:#4b3f6b;font-size:12px">${footerHtml ?? esc(footer)}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -62,20 +63,121 @@ ${itemsTable(o)}<p>${button(link, "Перейти к заказу")}</p>`);
   return { subject, html, text: `Заказ TS-${o.number} на ${formatPrice(o.total)} оформлен. Оплатить: ${link}` };
 }
 
+/*
+  Памятка о возврате (ст. 26.1 Закона «О защите прав потребителей»): порядок и сроки возврата.
+  Без неё срок возврата исправного товара — не 7 дней, а 3 месяца. Идёт в теле письма и вложением
+  в письмах об оплате, о передаче в доставку и о получении. Тексты — в духе страницы /legal/returns.
+*/
+function returnsMemoSections(): { title: string; items: string[] }[] {
+  const s = getSeller();
+  return [
+    {
+      title: "Исправный товар, который не подошёл",
+      items: [
+        "До получения от заказа можно отказаться в любой момент.",
+        "После получения — в течение 7 дней. Если эту памятку вам не передали в письменной форме при доставке, срок — 3 месяца.",
+        "Сохраните товарный вид и комплектность: без следов использования, плёнки и пломбы на месте. Чек не обязателен — подойдёт номер заказа.",
+        "Нельзя вернуть исправный товар с индивидуальными свойствами, сделанный по вашему заказу (например, с гравировкой).",
+        "Деньги вернём не позднее 10 дней со дня заявки, на ту же карту. Обратную пересылку исправного товара оплачиваете вы.",
+      ],
+    },
+    {
+      title: "Неисправный товар",
+      items: [
+        "В первые 15 дней после получения — возврат полной стоимости или замена на такой же товар, позже — бесплатный гарантийный ремонт.",
+        "Проверку качества и пересылку неисправного товара оплачиваем мы.",
+      ],
+    },
+    {
+      title: "Как вернуть",
+      items: [
+        "Откройте заказ в личном кабинете и нажмите «Вернуть товар» или напишите нам.",
+        `Отправьте товар курьерской службой или Почтой России на адрес: ${s.address}. Упакуйте надёжно: пока посылка в пути, риск повреждения на отправителе.`,
+        `Продавец: ${sellerTitle(s)}, ИНН ${s.inn}. Почта: ${s.email}.`,
+      ],
+    },
+  ];
+}
+
+function returnsMemoHtml() {
+  const sections = returnsMemoSections()
+    .map(
+      (sec) => `<p style="margin:14px 0 6px;font-weight:bold">${esc(sec.title)}</p>
+<ul style="margin:0;padding-left:20px">${sec.items.map((i) => `<li style="margin:4px 0">${esc(i)}</li>`).join("")}</ul>`,
+    )
+    .join("");
+  return `<div style="margin-top:24px;padding:16px 18px;border:1px solid #ddd5ee;border-radius:12px;font-size:13px;line-height:1.5">
+<p style="margin:0;font-size:15px;font-weight:bold">Памятка о возврате товара</p>${sections}
+<p style="margin:14px 0 0">Подробно: <a href="${appUrl()}/legal/returns" style="color:#6b4fa3">${appUrl()}/legal/returns</a>. Памятка также во вложении.</p>
+</div>`;
+}
+
+function returnsMemoText() {
+  const lines = returnsMemoSections().flatMap((sec) => ["", sec.title.toUpperCase(), ...sec.items.map((i) => `• ${i}`)]);
+  return ["ПАМЯТКА О ВОЗВРАТЕ ТОВАРА", ...lines, "", `Подробно: ${appUrl()}/legal/returns`].join("\n");
+}
+
+function returnsMemoAttachment(): MailAttachment {
+  return { filename: "Памятка о возврате.txt", content: returnsMemoText(), contentType: "text/plain; charset=utf-8" };
+}
+
 export function orderPaidMail(o: MailOrder) {
   const subject = `Заказ TS-${o.number} оплачен`;
   const link = `${appUrl()}/account/orders/${o.id}`;
   const html = layout(subject, `<p>Оплата прошла. Начинаем собирать заказ — сообщим, когда передадим его курьеру.</p>
-${itemsTable(o)}<p>${button(link, "Статус заказа")}</p>`);
-  return { subject, html, text: `Заказ TS-${o.number} оплачен. Статус: ${link}` };
+${itemsTable(o)}<p>${button(link, "Статус заказа")}</p>${returnsMemoHtml()}`);
+  return {
+    subject,
+    html,
+    text: `Заказ TS-${o.number} оплачен. Статус: ${link}\n\n${returnsMemoText()}`,
+    attachments: [returnsMemoAttachment()],
+  };
 }
 
 export function orderStatusMail(o: { id: string; number: number; status: keyof typeof statusLabel }) {
   const label = statusLabel[o.status];
   const subject = `Заказ TS-${o.number}: ${label.toLowerCase()}`;
   const link = `${appUrl()}/account/orders/${o.id}`;
-  const html = layout(subject, `<p>Новый статус заказа: <b>${esc(label)}</b>.</p><p>${button(link, "Открыть заказ")}</p>`);
-  return { subject, html, text: `Заказ TS-${o.number}: ${label}. ${link}` };
+  // с передачей в доставку и при получении памятка о возврате приходит ещё раз
+  const memo = o.status === "SHIPPING" || o.status === "DELIVERED";
+  const html = layout(subject, `<p>Новый статус заказа: <b>${esc(label)}</b>.</p><p>${button(link, "Открыть заказ")}</p>${memo ? returnsMemoHtml() : ""}`);
+  return {
+    subject,
+    html,
+    text: `Заказ TS-${o.number}: ${label}. ${link}${memo ? `\n\n${returnsMemoText()}` : ""}`,
+    attachments: memo ? [returnsMemoAttachment()] : undefined,
+  };
+}
+
+/** Деньги пришли, когда резерв уже снят и заказ отменён: платёж возвращается (обещано в соглашении, раздел 4) */
+export function orderRefundedMail(o: MailOrder) {
+  const subject = `Заказ TS-${o.number}: оплата вернётся на карту`;
+  const html = layout(subject, `<p>Оплата пришла, когда резерв товара уже закончился, и заказ TS-${o.number} отменился.</p>
+<p>Деньги — ${esc(formatPrice(o.total))} — вернутся на карту в течение 10 дней, обычно за 1–3 рабочих дня. Ничего делать не нужно.</p>
+<p>${button(`${appUrl()}/catalog`, "Оформить заказ заново")}</p>`);
+  return { subject, html, text: `Оплата заказа TS-${o.number} (${formatPrice(o.total)}) вернётся на карту в течение 10 дней: заказ отменился раньше, чем пришли деньги.` };
+}
+
+/** Модератор скрыл отзыв — пишем автору причину (пользовательское соглашение, раздел 7) */
+export function reviewHiddenMail(name: string, product: string, slug: string, reason: string) {
+  const subject = "Ваш отзыв скрыт";
+  const link = `${appUrl()}/product/${slug}#reviews`;
+  const html = layout(subject, `<p>${esc(name)}, мы скрыли ваш отзыв о товаре «${esc(product)}».</p>
+<p>Причина: <b>${esc(reason)}</b>.</p>
+<p>Отрицательная оценка причиной не бывает. Исправьте текст и отправьте отзыв снова — он опять станет виден всем.</p>
+<p>${button(link, "Исправить отзыв")}</p>`);
+  return { subject, html, text: `${name}, мы скрыли ваш отзыв о товаре «${product}». Причина: ${reason}. Исправить: ${link}` };
+}
+
+/**
+ * Письмо с новостями и скидками. Внизу всегда ссылка «Отписаться» — в один клик, без входа в аккаунт.
+ * Отправлять только через sendNewsletter (lib/mail/newsletter.ts): он проверяет согласие и ставит List-Unsubscribe.
+ */
+export function newsletterMail(title: string, bodyHtml: string, bodyText: string, unsubscribeLink: string) {
+  const footerHtml = `Вы получили это письмо, потому что согласились на новости и скидки TechStore.
+<a href="${unsubscribeLink}" style="color:#4b3f6b;font-weight:bold">Отписаться</a> — в один клик, без входа в аккаунт.`;
+  const html = layout(title, bodyHtml, undefined, footerHtml);
+  return { subject: title, html, text: `${bodyText}\n\nОтписаться: ${unsubscribeLink}` };
 }
 
 type MailTicket = { number: number; name: string; email: string; topic: string; orderNumber?: string | null; message: string; userId?: string | null };

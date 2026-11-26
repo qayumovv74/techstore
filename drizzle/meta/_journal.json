@@ -78,6 +78,13 @@
       "when": 1794342072349,
       "tag": "0010_retention_discount",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794834074338,
+      "tag": "0011_legal_consents_yandex",
+      "breakpoints": true
     }
   ]
 }

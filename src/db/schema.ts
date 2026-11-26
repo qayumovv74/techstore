@@ -38,6 +38,9 @@ export const paymentProviderEnum = pgEnum("payment_provider", ["MOCK", "YOOKASSA
 
 export const deliveryMethodEnum = pgEnum("delivery_method", ["COURIER", "PICKUP"]);
 
+/** Возрастная группа при регистрации. Младше 14 лет регистрация закрыта, поэтому такого значения нет */
+export const ageGroupEnum = pgEnum("age_group", ["ADULT", "TEEN"]);
+
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -54,8 +57,24 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   phone: text("phone"),
   role: roleEnum("role").notNull().default("CUSTOMER"),
-  /** sub из Google — заполняется после первого входа через Google */
+  /**
+   * sub из Google. Вход через Google убран (199-ФЗ, ст. 13.55 КоАП): колонка больше не заполняется,
+   * но и не удаляется — это данные пользователей, удалять их без решения владельца нельзя.
+   * При удалении аккаунта обнуляется.
+   */
   googleId: text("google_id").unique(),
+  /** id из Яндекс ID (login.yandex.ru/info → id) */
+  yandexId: text("yandex_id").unique(),
+  /** null — аккаунт создан до выбора возраста при регистрации */
+  ageGroup: ageGroupEnum("age_group"),
+  /** Согласие на новости и скидки. По умолчанию выключено */
+  marketingOptIn: boolean("marketing_opt_in").notNull().default(false),
+  /** Редакция согласия на обработку ПДн, которую человек принял последней (CONSENT_VERSION) */
+  consentVersion: text("consent_version"),
+  /** Последний вход или регистрация. Согласие действует не дольше 5 лет с последнего входа (scripts/retention.mjs) */
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  /** Аккаунт удалён владельцем: личные данные стёрты, строка осталась для заказов и отзывов */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   /** /uploads/avatars/… — квадрат 320×320 WebP */
   avatarUrl: text("avatar_url"),
   /** когда человек перешёл по ссылке из письма; null — почта не подтверждена */
@@ -326,6 +345,8 @@ export const reviews = pgTable(
     text: text("text").notNull(),
     /** скрыт модератором */
     hidden: boolean("hidden").notNull().default(false),
+    /** почему скрыт — автору уходит письмо с этой причиной */
+    hiddenReason: text("hidden_reason"),
     ...timestamps,
   },
   (t) => [
@@ -356,6 +377,38 @@ export const supportTickets = pgTable(
     ...timestamps,
   },
   (t) => [index("support_tickets_status_idx").on(t.status), index("support_tickets_email_idx").on(t.email)],
+);
+
+// ─── Согласия ────────────────────────────────────────────────────
+export const consentKindEnum = pgEnum("consent_kind", [
+  "PERSONAL_DATA", // обработка персональных данных (152-ФЗ, ст. 9)
+  "MARKETING", // новости и скидки (38-ФЗ «О рекламе», ст. 18)
+  "PARENTAL", // законный представитель согласен (пользователю 14–17 лет)
+]);
+
+/**
+ * Журнал согласий: кто, на какую редакцию документа, когда и откуда согласился или отозвал согласие.
+ * Строки только добавляются — так видна вся история. Текущее состояние лежит в users.
+ */
+export const consents = pgTable(
+  "consents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    kind: consentKindEnum("kind").notNull(),
+    /** редакция документа (CONSENT_VERSION из src/content/legal.ts) */
+    version: text("version").notNull(),
+    /** true — дал согласие, false — отозвал */
+    granted: boolean("granted").notNull(),
+    /** где: register, yandex, checkout, profile, unsubscribe, account_deleted */
+    source: text("source").notNull(),
+    /** заказ, к которому относится согласие родителя на покупку */
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index("consents_user_idx").on(t.userId, t.createdAt)],
 );
 
 // ─── Связи (для удобных запросов db.query.*) ─────────────────────
@@ -433,6 +486,8 @@ export const orderEventsRelations = relations(orderEvents, ({ one }) => ({
 }));
 
 export type User = typeof users.$inferSelect;
+export type AgeGroup = (typeof ageGroupEnum.enumValues)[number];
+export type ConsentKind = (typeof consentKindEnum.enumValues)[number];
 export type Address = typeof addresses.$inferSelect;
 export type Role = (typeof roleEnum.enumValues)[number];
 export type OrderStatus = (typeof orderStatusEnum.enumValues)[number];

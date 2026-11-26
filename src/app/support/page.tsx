@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Clock, CreditCard, Package, Truck } from "lucide-react";
+import { Clock, Package, RotateCcw, Truck } from "lucide-react";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
+import { hasCurrentConsent } from "@/lib/consents";
 import { supportPublicEmail } from "@/lib/support";
 import { SupportForm } from "./support-form";
 
@@ -11,7 +14,7 @@ export const metadata: Metadata = { title: "Поддержка" };
 const faq = [
   { href: "/account/orders", icon: Package, title: "Где мой заказ?", text: "Статус обновляется в кабинете в реальном времени" },
   { href: "/delivery", icon: Truck, title: "Доставка", text: "Сроки и стоимость по вашему городу" },
-  { href: "/installment", icon: CreditCard, title: "Рассрочка 0-0-12", text: "Без переплаты на 12 месяцев" },
+  { href: "/legal/returns", icon: RotateCcw, title: "Возврат и обмен", text: "7 дней на исправную технику, деньги за 10 дней" },
 ];
 
 export default function SupportPage({ searchParams }: PageProps<"/support">) {
@@ -56,5 +59,15 @@ export default function SupportPage({ searchParams }: PageProps<"/support">) {
 async function Prefilled({ searchParams }: { searchParams: PageProps<"/support">["searchParams"] }) {
   const [user, sp] = await Promise.all([getCurrentUser(), searchParams]);
   const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
-  return <SupportForm name={user?.name} email={user?.email} order={str(sp.order)} topic={str(sp.topic)} />;
+  // гость или аккаунт без текущего согласия — просим галочку прямо в форме
+  const profile = user ? await db.query.users.findFirst({ where: eq(schema.users.id, user.id), columns: { consentVersion: true } }) : null;
+  return (
+    <SupportForm
+      name={user?.name}
+      email={user?.email}
+      order={str(sp.order)}
+      topic={str(sp.topic)}
+      needsConsent={!hasCurrentConsent(profile?.consentVersion)}
+    />
+  );
 }

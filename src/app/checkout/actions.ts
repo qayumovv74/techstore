@@ -13,6 +13,8 @@ import { OrderError, placeOrder } from "@/lib/orders";
 import { profileSchema, type ActionState } from "@/lib/validation";
 import { mockPaymentsEnabled } from "@/lib/demo";
 import { limitByIp, tooManyMessage } from "@/lib/rate-limit";
+import { hasCurrentConsent, recordConsents, type ConsentEntry } from "@/lib/consents";
+import { CONSENT_VERSION } from "@/content/legal";
 
 const checkoutSchema = z
   .object({
@@ -33,13 +35,28 @@ const checkoutSchema = z
 export async function submitCheckout(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireUser("/checkout");
   const raw = Object.fromEntries(
-    ["name", "phone", "delivery", "addressId", "street", "apartment", "addressComment", "comment"].map((k) => [k, String(fd.get(k) ?? "")]),
+    ["name", "phone", "delivery", "addressId", "street", "apartment", "addressComment", "comment", "consent", "parental"].map((k) => [
+      k,
+      String(fd.get(k) ?? ""),
+    ]),
   );
   const parsed = checkoutSchema.safeParse(raw);
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors, values: raw };
   const d = parsed.data;
 
   if (!user.emailVerified) return { error: "Сначала подтвердите почту — ссылка в письме после регистрации", values: raw };
+
+  // согласия проверяем на сервере: галочку в браузере можно убрать из формы
+  const profile = await db.query.users.findFirst({
+    where: eq(schema.users.id, user.id),
+    columns: { consentVersion: true, ageGroup: true },
+  });
+  const needsConsent = !hasCurrentConsent(profile?.consentVersion);
+  const teen = profile?.ageGroup === "TEEN";
+  const consentErrors: Record<string, string[]> = {};
+  if (needsConsent && raw.consent !== "on") consentErrors.consent = ["Без согласия на обработку данных мы не сможем доставить заказ"];
+  if (teen && raw.parental !== "on") consentErrors.parental = ["Покупку нужно согласовать с родителем или законным представителем"];
+  if (Object.keys(consentErrors).length) return { fieldErrors: consentErrors, values: raw };
   if (!mockPaymentsEnabled()) return { error: "Онлайн-оплата пока не подключена", values: raw };
   const byIp = await limitByIp("checkout");
   if (!byIp.ok) return { error: tooManyMessage(byIp.retryAfter), values: raw };
@@ -62,8 +79,10 @@ export async function submitCheckout(_: ActionState, fd: FormData): Promise<Acti
   }
 
   let payUrl: string;
+  let orderId: string;
   try {
-    ({ payUrl } = await placeOrder({
+    let order: { id: string };
+    ({ payUrl, order } = await placeOrder({
       userId: user.id,
       lines: cart.items.map((i) => ({ productId: i.id, qty: i.qty })),
       contactName: d.name,
@@ -73,9 +92,17 @@ export async function submitCheckout(_: ActionState, fd: FormData): Promise<Acti
       address,
       comment: d.comment,
     }));
+    orderId = order.id;
   } catch (e) {
     if (e instanceof OrderError) return { error: e.message, values: raw };
     throw e;
+  }
+  const consents: ConsentEntry[] = [];
+  if (needsConsent) consents.push({ kind: "PERSONAL_DATA", granted: true, orderId });
+  if (teen) consents.push({ kind: "PARENTAL", granted: true, orderId });
+  if (consents.length) {
+    await recordConsents(user.id, "checkout", consents);
+    if (needsConsent) await db.update(schema.users).set({ consentVersion: CONSENT_VERSION }).where(eq(schema.users.id, user.id));
   }
   revalidatePath("/", "layout"); // корзина очищена — обновим счётчик в шапке
   redirect(payUrl);

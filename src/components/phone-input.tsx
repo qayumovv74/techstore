@@ -57,8 +57,8 @@ export function PhoneInput({
         }}
         aria-invalid={errors?.length ? true : undefined}
         aria-describedby={errors?.length ? errorId : undefined}
-        className={`h-12 rounded-2xl border bg-text/5 px-4 text-base tabular-nums outline-none backdrop-blur-sm transition-colors placeholder:text-muted/60 focus:border-violet/70 focus:bg-violet/10 ${
-          errors?.length ? "border-danger" : "border-border"
+        className={`h-12 rounded-2xl border bg-text/5 px-4 text-base tabular-nums outline-none backdrop-blur-sm transition-colors placeholder:text-muted focus:border-violet/70 focus:bg-violet/10 ${
+          errors?.length ? "border-danger" : "border-lilac/50"
         }`}
       />
       {errors?.length ? <span id={errorId} className="text-danger">{errors[0]}</span> : null}
