@@ -43,6 +43,38 @@ function loadSdk() {
   return sdkPromise;
 }
 
+type Listener = { onToken: (token: string | undefined) => void; onFail: () => void };
+
+/*
+  Яндекс разрешает только один вызов init за раз, а React в разработке запускает эффекты дважды.
+  Поэтому кнопка создаётся один раз на контейнер, а компонент лишь подписывается на результат.
+*/
+const started = new Map<string, number>();
+const listeners = new Map<string, Listener>();
+
+function startButton(id: string, config: YandexButtonConfig, attempt: number) {
+  if (started.get(id) === attempt) return;
+  started.set(id, attempt);
+  loadSdk()
+    .then((sdk) =>
+      sdk.init(
+        { client_id: config.clientId, response_type: "token", redirect_uri: config.redirectUri },
+        config.origin,
+        { view: "button", parentId: id, buttonView: "main", buttonTheme: "dark", buttonSize: "m", buttonBorderRadius: 16 },
+      ),
+    )
+    .then((res) => {
+      if (res.status !== "ok" || !res.handler) throw new Error(res.code ?? "init error");
+      return res.handler();
+    })
+    .then((data) => listeners.get(id)?.onToken(data?.access_token))
+    .catch((e: unknown) => {
+      // окно Яндекса закрыли или скрипт не загрузился — остаётся наша ссылка
+      console.warn("[yandex id]", e);
+      listeners.get(id)?.onFail();
+    });
+}
+
 export function YandexIdButton({
   config,
   next,
@@ -64,7 +96,6 @@ export function YandexIdButton({
   useEffect(() => {
     // официальная кнопка работает только на адресе, прописанном в приложении Яндекса (APP_URL)
     if (!config || window.location.origin !== config.origin) return;
-    let cancelled = false;
     const container = box.current;
     const observer = new MutationObserver(() => {
       const frame = container?.querySelector("iframe");
@@ -74,23 +105,15 @@ export function YandexIdButton({
       setReady(true);
     });
     if (container) observer.observe(container, { childList: true, subtree: true });
+    // кнопка могла появиться до подписки (React в разработке монтирует эффект дважды)
+    queueMicrotask(() => {
+      if (container?.querySelector("iframe")) setReady(true);
+    });
 
-    loadSdk()
-      .then((sdk) =>
-        sdk.init(
-          { client_id: config.clientId, response_type: "token", redirect_uri: config.redirectUri },
-          config.origin,
-          { view: "button", parentId: id, buttonView: "main", buttonTheme: "dark", buttonSize: "m", buttonBorderRadius: 16 },
-        ),
-      )
-      .then((res) => {
-        if (res.status !== "ok" || !res.handler) throw new Error(res.code ?? "init error");
-        return res.handler();
-      })
-      .then(async (data) => {
-        if (cancelled) return;
+    listeners.set(id, {
+      onToken: async (token) => {
         setBusy(true);
-        const result = await signInWithYandexToken(data?.access_token, next);
+        const result = await signInWithYandexToken(token, next);
         if ("redirect" in result) {
           window.location.assign(result.redirect);
           return;
@@ -98,19 +121,19 @@ export function YandexIdButton({
         setBusy(false);
         setError(result.error);
         setReady(false);
+        container?.replaceChildren();
         setAttempt((n) => n + 1); // кнопка Яндекса одноразовая — показываем заново
-      })
-      .catch((e: unknown) => {
-        // окно Яндекса закрыли или скрипт не загрузился — остаётся наша ссылка
-        if (cancelled) return;
-        console.warn("[yandex id]", e);
+      },
+      onFail: () => {
         setReady(false);
-      });
+        container?.replaceChildren();
+      },
+    });
+    startButton(id, config, attempt);
 
     return () => {
-      cancelled = true;
       observer.disconnect();
-      container?.replaceChildren();
+      listeners.delete(id);
     };
   }, [config, id, next, attempt, label]);
 

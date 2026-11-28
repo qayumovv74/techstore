@@ -39,11 +39,17 @@ export const SUGGEST_TOKEN_PATH = "/auth/yandex/token";
 /**
  * Настройки официальной кнопки Яндекс ID для браузера. null — кнопка Яндекса не показывается,
  * остаётся наша ссылка (вход через переход на сайт Яндекса).
- * YANDEX_BUTTON=0 выключает кнопку Яндекса (в тестах: там нет связи с Яндексом).
+ *
+ * Кнопка Яндекса работает только на сайте по https: её окошко (autofill.yandex.ru) разрешает
+ * встраивать себя лишь на https-адрес из поля Suggest Hostname, без порта. Поэтому при разработке
+ * на http://localhost:3000 показываем нашу ссылку, а на боевом домене — настоящую кнопку.
+ * YANDEX_BUTTON=0 выключает кнопку Яндекса совсем.
  */
 export function yandexButtonConfig() {
   if (!yandexEnabled() || process.env.YANDEX_BUTTON === "0") return null;
-  const origin = new URL(appUrl()).origin;
+  const url = new URL(appUrl());
+  if (url.protocol !== "https:") return null;
+  const origin = url.origin;
   return { clientId: process.env.YANDEX_CLIENT_ID!, origin, redirectUri: `${origin}${SUGGEST_TOKEN_PATH}` };
 }
 
