@@ -49,6 +49,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // не сообщаем, на чём сделан сайт
   poweredByHeader: false,
+  // круглый значок «N» Next.js внизу экрана при разработке не нужен; ошибки сборки и выполнения он всё равно покажет
+  devIndicators: false,
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
